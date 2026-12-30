@@ -27,19 +27,3 @@ extension View {
         }
     }
 }
-
-/// The main button: tinted glass on macOS 26, a crimson fill before that.
-struct PrimaryButton: View {
-    let title: String
-    let action: () -> Void
-    var body: some View {
-        if #available(macOS 26, *), GlassSwitch.on {
-            Button(action: action) {
-                Text(title).font(.system(size: 13, weight: .semibold)).frame(minWidth: 108).padding(.vertical, 3)
-            }
-            .buttonStyle(.glassProminent).tint(Look.accent).controlSize(.large)
-        } else {
-            Button(title, action: action).buttonStyle(Primary())
-        }
-    }
-}

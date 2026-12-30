@@ -11,9 +11,6 @@ enum Typer {
         _ = AXIsProcessTrustedWithOptions([key: true] as CFDictionary)
     }
 
-    static func openSettings() {
-        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
-    }
 
     static func type(_ text: String) {
         let pb = NSPasteboard.general

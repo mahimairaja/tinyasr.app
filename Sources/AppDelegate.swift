@@ -10,8 +10,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let popover = NSPopover()
     private var captionPanel: NSPanel!
     private var pillPanel: NSPanel!
-    private var setupWindow: NSWindow?
-    private var settingsWindow: NSWindow?
 
     // Captions
     private var captionEngine: Engine?
@@ -38,7 +36,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ n: Notification) {
         state.model = store.ready ? .ready : .missing
-        refreshPermissions()
 
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         item.button?.image = NSImage(systemSymbolName: "waveform", accessibilityDescription: "TinyASR")
@@ -49,25 +46,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         popover.contentViewController = NSHostingController(rootView: MenuPanel(
             state: state,
             onCaptions: { [weak self] on in on ? self?.startCaptions() : self?.stopCaptions() },
-            onSettings: { [weak self] in self?.popover.performClose(nil); self?.showSettings() },
-            onSetup: { [weak self] in self?.popover.performClose(nil); self?.showSetup() },
             onQuit: { NSApp.terminate(nil) }))
 
-        captionPanel = overlay(CaptionOverlay(state: state), size: NSSize(width: 980, height: 110))
-        pillPanel = overlay(PillOverlay(state: state), size: NSSize(width: 460, height: 60))
+        captionPanel = overlay(CaptionOverlay(state: state), size: NSSize(width: 980, height: 80))
+        pillPanel = overlay(PillOverlay(state: state), size: NSSize(width: 200, height: 70))
 
         hotkey.onDown = { [weak self] in self?.dictationDown() }
         hotkey.onUp = { [weak self] in self?.dictationUp() }
-        hotkey.use(state.hotkey)
-        state.onHotkeyChange = { [weak self] k in self?.hotkey.use(k) }
-        NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
-            self?.refreshPermissions()
-        }
-        Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.refreshPermissions() }
+        hotkey.start()
 
-        if !state.onboarded || state.model != .ready { showSetup() }
+        // The model downloads by itself the first time; the menu bar icon shows how far along it is.
+        if !store.ready { download() }
+
         let env = ProcessInfo.processInfo.environment
-        if env["TINYASR_DOWNLOAD"] != nil, !store.ready { download() }
         if env["TINYASR_CAPTIONS"] != nil { startCaptions() }
         if let wav = env["TINYASR_DICTATE_WAV"] { testDictation(wav) }
     }
@@ -75,11 +66,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ n: Notification) {
         stopCaptions()
         dictEngine?.kill()
-    }
-
-    func refreshPermissions() {
-        if state.mic != Mic.permission { state.mic = Mic.permission }
-        if state.accessibility != Typer.permission { state.accessibility = Typer.permission }
     }
 
     @objc private func togglePopover() {
@@ -104,71 +90,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return p
     }
 
-    // MARK: Setup and settings
-
-    func showSetup() {
-        if setupWindow == nil {
-            let view = Onboarding(state: state,
-                onDownload: { [weak self] in self?.download() },
-                onMic: { [weak self] in Mic.ask { _ in self?.refreshPermissions() } },
-                onAccessibility: { Typer.ask(); Typer.openSettings() },
-                onSystemAudio: { [weak self] in self?.askSystemAudio() },
-                onFinish: { [weak self] in
-                    self?.state.onboarded = true
-                    self?.setupWindow?.close()
-                })
-            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 560, height: 440), styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
-            w.titlebarAppearsTransparent = true
-            w.titleVisibility = .hidden
-            w.isMovableByWindowBackground = true
-            w.isReleasedWhenClosed = false
-            w.contentView = NSHostingView(rootView: view)
-            w.center()
-            setupWindow = w
-        }
-        NSApp.activate(ignoringOtherApps: true)
-        setupWindow?.makeKeyAndOrderFront(nil)
-    }
-
-    func showSettings() {
-        if settingsWindow == nil {
-            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 460, height: 520), styleMask: [.titled, .closable], backing: .buffered, defer: false)
-            w.title = "TinyASR Settings"
-            w.isReleasedWhenClosed = false
-            w.contentView = NSHostingView(rootView: SettingsPane(state: state, onOpenPrivacy: { pane in
-                NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?\(pane)")!)
-            }))
-            w.center()
-            settingsWindow = w
-        }
-        NSApp.activate(ignoringOtherApps: true)
-        settingsWindow?.makeKeyAndOrderFront(nil)
-    }
-
     func download() {
         state.model = .downloading(0)
-        store.onProgress = { [weak self] p in self?.state.model = .downloading(p) }
-        store.onDone = { [weak self] why in self?.state.model = why == nil ? .ready : .failed(why!) }
-        store.download()
-    }
-
-    /// Starting a system audio tap is what makes macOS ask; stop it again right after.
-    func askSystemAudio() {
-        let a = SystemAudio()
-        do {
-            try a.start()
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { a.stop() }
-            state.systemAudio = .granted
-        } catch {
-            state.systemAudio = .denied
+        store.onProgress = { [weak self] p in
+            self?.state.model = .downloading(p)
+            self?.item.button?.title = " \(Int(p * 100))%"
         }
+        store.onDone = { [weak self] why in
+            guard let self else { return }
+            self.state.model = why == nil ? .ready : .failed(why!)
+            self.item.button?.title = ""
+            self.item.button?.image = NSImage(systemSymbolName: why == nil ? "waveform" : "exclamationmark.triangle", accessibilityDescription: "TinyASR")
+        }
+        item.button?.image = NSImage(systemSymbolName: "arrow.down.circle", accessibilityDescription: "TinyASR is getting ready")
+        store.download()
     }
 
     // MARK: Captions
 
     func startCaptions() {
         guard captionEngine == nil else { return }
-        guard store.ready else { showSetup(); return }
+        guard store.ready else { return }
         let e = Engine()
         e.onEvent = { [weak self] ev in
             guard let self else { return }
@@ -196,11 +138,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             a.onAudio = { [weak e] d in e?.write(d) }
             do { try a.start() } catch {
                 stopCaptions()
-                alert("Cannot hear what your Mac plays", "\(error)\n\nAllow TinyASR in System Settings > Privacy & Security > Screen & System Audio Recording, under System Audio Recording Only.")
+                alert("TinyASR can't hear what your Mac plays.", "Turn it on in System Settings > Privacy & Security > Screen & System Audio Recording.")
                 return
             }
             systemAudio = a
-            state.systemAudio = .granted
         }
         state.captionsOn = true
         item.button?.image = NSImage(systemSymbolName: "captions.bubble.fill", accessibilityDescription: "Captions on")
@@ -221,7 +162,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func showCaption() {
         guard let screen = NSScreen.main?.visibleFrame else { return }
         let w = min(980, screen.width - 80)
-        captionPanel.setFrame(NSRect(x: screen.midX - w / 2, y: screen.minY + 40, width: w, height: 110), display: true)
+        captionPanel.setFrame(NSRect(x: screen.midX - w / 2, y: screen.minY + 40, width: w, height: 80), display: true)
         if captionPanel.alphaValue < 1 {
             captionPanel.orderFrontRegardless()
             NSAnimationContext.runAnimationGroup { $0.duration = 0.15; captionPanel.animator().alphaValue = 1 }
@@ -258,8 +199,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func dictationDown() {
         guard dictEngine == nil else { return }
-        guard store.ready else { showSetup(); return }
-        guard Mic.permission == .granted else { showSetup(); return }
+        guard store.ready else { return }
+        switch Mic.permission {
+        case .unknown: Mic.ask { _ in }; return // macOS asks; the next hold records
+        case .denied:
+            alert("TinyASR can't hear your microphone.", "Turn it on in System Settings > Privacy & Security > Microphone.")
+            return
+        case .granted: break
+        }
         let e = Engine()
         dictCommits = []; dictPartial = ""
         e.onEvent = { [weak self] ev in
@@ -268,8 +215,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             case .partial(let p): self.dictPartial = p
             case .commit(let c): self.dictCommits.append(c); self.dictPartial = ""
             }
-            self.state.dictationText = (self.dictCommits + [self.dictPartial]).filter { !$0.isEmpty }.joined(separator: " ")
-            self.note("dict \(self.state.dictationText)")
+            self.note("dict \((self.dictCommits + [self.dictPartial]).joined(separator: " "))")
         }
         e.onExit = { [weak self] why in self?.dictationDone(e, why) }
         do { try e.start(model: store.model, vad: store.vad) } catch { alert("Cannot start dictation", "\(error)"); return }
@@ -279,22 +225,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         do { try m.start() } catch { e.kill(); alert("Cannot use the microphone", "\(error)"); return }
         dictEngine = e; mic = m
         dictStart = Date(); dictReleased = nil
-        state.dictationText = ""
-        state.dictation = .listening
+        state.dictating = true
         showPill()
         note("dictation down")
     }
 
     func dictationUp() {
-        guard let e = dictEngine, state.dictation == .listening else { return }
+        guard let e = dictEngine, state.dictating else { return }
         mic?.stop(); mic = nil
         state.level = 0
         dictReleased = Date()
         note("dictation up")
         if Date().timeIntervalSince(dictStart) < 0.25 { // a tap, not a hold
-            dictEngine = nil; e.kill(); hidePill(); state.dictation = .idle; return
+            dictEngine = nil; e.kill(); hidePill(); state.dictating = false; return
         }
-        state.dictation = .finishing
+        hidePill()
         e.finish()
     }
 
@@ -303,11 +248,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         dictEngine = nil
         let text = dictCommits.joined(separator: " ").trimmingCharacters(in: .whitespaces)
         if let r = dictReleased { note(String(format: "dictation text ready %.3f s after release: %@", Date().timeIntervalSince(r), text)) }
-        state.dictation = .idle
+        state.dictating = false
         hidePill()
         if !text.isEmpty {
-            state.lastDictation = text
-            if Typer.permission == .granted { Typer.type(text) } else { showSetup() }
+            if Typer.permission == .granted {
+                Typer.type(text)
+            } else {
+                // First time: macOS asks to allow typing. Until then the words wait on the clipboard.
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(text, forType: .string)
+                Typer.ask()
+            }
         }
         if !why.isEmpty { note("dictation engine: \(why)") }
     }
@@ -324,12 +275,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             case .partial(let p): self.dictPartial = p
             case .commit(let c): self.dictCommits.append(c); self.dictPartial = ""
             }
-            self.state.dictationText = (self.dictCommits + [self.dictPartial]).filter { !$0.isEmpty }.joined(separator: " ")
-            self.note("dict \(self.state.dictationText)")
+            self.note("dict \((self.dictCommits + [self.dictPartial]).joined(separator: " "))")
         }
         e.onExit = { [weak self] why in self?.dictationDone(e, why) }
         try? e.start(model: store.model, vad: store.vad)
-        dictEngine = e; dictStart = Date(); state.dictation = .listening; showPill()
+        dictEngine = e; dictStart = Date(); state.dictating = true; showPill()
         note("dictation down")
         var off = 0
         let t = DispatchSource.makeTimerSource(queue: .main)
@@ -346,12 +296,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func showPill() {
-        let m = NSEvent.mouseLocation
-        let screen = NSScreen.screens.first { $0.frame.contains(m) }?.visibleFrame ?? NSScreen.main!.visibleFrame
-        var x = m.x + 14, y = m.y - 74
-        x = min(max(screen.minX + 8, x), screen.maxX - 468)
-        y = min(max(screen.minY + 8, y), screen.maxY - 68)
-        pillPanel.setFrameOrigin(NSPoint(x: x, y: y))
+        guard let screen = NSScreen.main?.visibleFrame else { return }
+        pillPanel.setFrameOrigin(NSPoint(x: screen.midX - 100, y: screen.minY + 24))
         pillPanel.orderFrontRegardless()
         NSAnimationContext.runAnimationGroup { $0.duration = 0.12; pillPanel.animator().alphaValue = 1 }
     }
@@ -374,7 +320,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 struct CaptionOverlay: View {
     let state: AppState
     var body: some View {
-        CaptionBar(done: state.captionDone, open: state.captionOpen, size: state.captionSize.points)
+        CaptionBar(done: state.captionDone, open: state.captionOpen)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
     }
 }
@@ -382,9 +328,8 @@ struct CaptionOverlay: View {
 struct PillOverlay: View {
     let state: AppState
     var body: some View {
-        DictationPill(state: state.dictation, level: state.level, text: state.dictationText)
+        DictationPill(level: state.level)
             .animation(.easeOut(duration: 0.08), value: state.level)
-            .padding(10)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }

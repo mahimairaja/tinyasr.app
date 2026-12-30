@@ -5,94 +5,58 @@ import SwiftUI
 enum Snapshot {
     static func run(into dir: String) {
         GlassSwitch.on = false
-        let s = AppState()
-        s.model = .ready
-        s.mic = .granted
-        s.accessibility = .granted
-        s.systemAudio = .unknown
-        s.lastDictation = "Can we move the review to Thursday at three? I'll send the notes before then."
-
         func backdrop(_ scheme: ColorScheme) -> some View {
             LinearGradient(colors: scheme == .dark
                            ? [Color(red: 0.10, green: 0.11, blue: 0.16), Color(red: 0.19, green: 0.12, blue: 0.20)]
                            : [Color(red: 0.86, green: 0.89, blue: 0.96), Color(red: 0.96, green: 0.88, blue: 0.90)],
                            startPoint: .topLeading, endPoint: .bottomTrailing)
         }
-        func card<V: View>(_ v: V, _ scheme: ColorScheme) -> some View {
-            v.background(Look.panel(scheme))
-                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Look.hairline(scheme)))
-                .shadow(color: .black.opacity(0.22), radius: 24, y: 10)
-        }
-
         for scheme in [ColorScheme.light, .dark] {
             let tag = scheme == .dark ? "dark" : "light"
-            save(ZStack { backdrop(scheme); card(MenuPanel(state: s), scheme) }.padding(0).frame(width: 420, height: 380),
-                 scheme, "\(dir)/tinyasr-app-ui-menu-\(tag).png")
+            let s = AppState(); s.model = .ready
+            let menu = ZStack {
+                backdrop(scheme)
+                MenuPanel(state: s).background(Look.panel(scheme))
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Look.hairline(scheme)))
+                    .shadow(color: .black.opacity(0.22), radius: 24, y: 10)
+            }.frame(width: 1000, height: 260)
+            save(menu, scheme, "\(dir)/tinyasr-app-ui-menu-\(tag).png")
 
             let cap = ZStack(alignment: .bottom) {
                 LinearGradient(colors: [Color(red: 0.16, green: 0.22, blue: 0.30), Color(red: 0.32, green: 0.28, blue: 0.24)], startPoint: .top, endPoint: .bottom)
-                CaptionBar(done: "I understand that your order arrived late and that one of the items was damaged.",
-                           open: "I have issued a full refund for the damaged", size: 22)
-                    .frame(width: 900).padding(.bottom, 40)
-            }.frame(width: 1000, height: 300)
+                CaptionBar(done: "and that one of the items was damaged.", open: "I have issued a full refund")
+                    .padding(.bottom, 36)
+            }.frame(width: 1000, height: 260)
             save(cap, scheme, "\(dir)/tinyasr-app-ui-captions-\(tag).png")
 
-            let pill = ZStack {
+            let pill = ZStack(alignment: .bottom) {
                 backdrop(scheme)
-                VStack(spacing: 22) {
-                    DictationPill(state: .listening, level: 0.5, text: "")
-                    DictationPill(state: .listening, level: 0.7, text: "Can we move the review to Thursday at three")
-                    DictationPill(state: .finishing, level: 0, text: "")
-                }
-            }.frame(width: 620, height: 260)
+                DictationPill(level: 0.6).padding(.bottom, 30)
+            }.frame(width: 1000, height: 260)
             save(pill, scheme, "\(dir)/tinyasr-app-ui-dictation-\(tag).png")
-
-            for step in SetupStep.allCases {
-                let st = AppState()
-                st.model = step == .model ? .downloading(0.42) : .missing
-                let v = ZStack { backdrop(scheme); card(Onboarding(state: st, step: step), scheme) }.frame(width: 660, height: 540)
-                save(v, scheme, "\(dir)/tinyasr-app-ui-setup-\(step.rawValue)-\(tag).png")
-            }
-
-            save(ZStack { backdrop(scheme); card(SettingsPane(state: s), scheme) }.frame(width: 560, height: 620),
-                 scheme, "\(dir)/tinyasr-app-ui-settings-\(tag).png")
         }
     }
 
     /// `TinyASR --preview` puts the caption bar, the dictation indicator and the setup window on screen
     /// with sample text for a minute, so the Liquid Glass look can be seen for real.
     static func preview() {
-        let s = AppState()
-        s.model = .ready; s.mic = .granted; s.accessibility = .granted
-        s.lastDictation = "Can we move the review to Thursday at three? I'll send the notes before then."
         guard let screen = NSScreen.main?.visibleFrame else { return }
-        func panel<V: View>(_ v: V, _ rect: NSRect, mouse: Bool = false) -> NSPanel {
+        let s = AppState(); s.model = .ready
+        func panel<V: View>(_ v: V, _ rect: NSRect) -> NSPanel {
             let p = NSPanel(contentRect: rect, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
             p.level = .statusBar; p.isOpaque = false; p.backgroundColor = .clear; p.hasShadow = false
-            p.ignoresMouseEvents = !mouse
             p.contentView = NSHostingView(rootView: v)
             p.orderFrontRegardless()
             return p
         }
-        let w = min(980, screen.width - 80)
         let keep: [NSWindow] = [
-            panel(CaptionBar(done: "I understand that your order arrived late and that one of the items was damaged.",
-                             open: "I have issued a full refund for the damaged").frame(width: w, height: 110, alignment: .bottom),
-                  NSRect(x: screen.midX - w / 2, y: screen.minY + 40, width: w, height: 110)),
-            panel(VStack(spacing: 16) {
-                    DictationPill(state: .listening, level: 0.5, text: "")
-                    DictationPill(state: .listening, level: 0.7, text: "Can we move the review to Thursday at three")
-                  }.padding(20).frame(width: 460, height: 160),
-                  NSRect(x: screen.minX + 60, y: screen.midY, width: 460, height: 160)),
-            panel(MenuPanel(state: s).surface(RoundedRectangle(cornerRadius: 16, style: .continuous), fallback: Look.panel(.dark)),
-                  NSRect(x: screen.maxX - 380, y: screen.maxY - 380, width: 352, height: 360), mouse: true),
+            panel(CaptionBar(done: "and that one of the items was damaged.", open: "I have issued a full refund").frame(width: 900, height: 80, alignment: .bottom),
+                  NSRect(x: screen.midX - 450, y: screen.minY + 110, width: 900, height: 80)),
+            panel(DictationPill(level: 0.6).frame(width: 200, height: 70), NSRect(x: screen.midX - 100, y: screen.minY + 24, width: 200, height: 70)),
+            panel(MenuPanel(state: s).surface(RoundedRectangle(cornerRadius: 12, style: .continuous), fallback: Look.panel(.dark)),
+                  NSRect(x: screen.maxX - 260, y: screen.maxY - 190, width: 230, height: 160)),
         ]
-        let setup = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 560, height: 440), styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
-        setup.titlebarAppearsTransparent = true; setup.titleVisibility = .hidden
-        setup.contentView = NSHostingView(rootView: Onboarding(state: s))
-        setup.center(); setup.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
         DispatchQueue.main.asyncAfter(deadline: .now() + 60) { _ = keep; NSApp.terminate(nil) }
         NSApp.run()
     }
