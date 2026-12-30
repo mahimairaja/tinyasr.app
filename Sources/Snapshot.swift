@@ -53,9 +53,9 @@ enum Snapshot {
             }.frame(width: 1000, height: 260)
             save(cap, scheme, "\(dir)/tinyasr-app-ui-captions-\(tag).png")
 
-            let pill = ZStack(alignment: .bottom) {
+            let pill = ZStack(alignment: .top) {
                 backdrop(scheme)
-                DictationPill(level: 0.6).padding(.bottom, 30)
+                DictationPill(level: 0.6).padding(.top, 10)
             }.frame(width: 1000, height: 260)
             save(pill, scheme, "\(dir)/tinyasr-app-ui-dictation-\(tag).png")
         }
@@ -74,8 +74,8 @@ enum Snapshot {
         }
         let keep: [NSWindow] = [
             panel(CaptionBar(done: "and that one of the items was damaged.", open: "I have issued a full refund").frame(width: 900, height: 80, alignment: .bottom),
-                  NSRect(x: screen.midX - 450, y: screen.minY + 110, width: 900, height: 80)),
-            panel(DictationPill(level: 0.6).frame(width: 200, height: 70), NSRect(x: screen.midX - 100, y: screen.minY + 24, width: 200, height: 70)),
+                  NSRect(x: screen.midX - 450, y: screen.minY + 40, width: 900, height: 80)),
+            panel(DictationPill(level: 0.6).frame(width: 200, height: 70), NSRect(x: screen.midX - 100, y: screen.maxY - 74, width: 200, height: 70)),
         ]
         DispatchQueue.main.asyncAfter(deadline: .now() + 60) { _ = keep; NSApp.terminate(nil) }
         NSApp.run()

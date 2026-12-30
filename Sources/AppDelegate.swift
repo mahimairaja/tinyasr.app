@@ -311,7 +311,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func showPill() {
         guard let screen = NSScreen.main?.visibleFrame else { return }
-        pillPanel.setFrameOrigin(NSPoint(x: screen.midX - 100, y: screen.minY + 24))
+        pillPanel.setFrameOrigin(NSPoint(x: screen.midX - 100, y: screen.maxY - 74)) // top centre, under the menu bar
         pillPanel.orderFrontRegardless()
         NSAnimationContext.runAnimationGroup { $0.duration = 0.12; pillPanel.animator().alphaValue = 1 }
     }
