@@ -4,10 +4,12 @@ import SwiftUI
 /// `TinyASR --snapshot DIR` draws every screen in light and dark to PNG files, for reviewing the design.
 enum Snapshot {
     static func run(into dir: String) {
+        GlassSwitch.on = false
         let s = AppState()
         s.model = .ready
         s.mic = .granted
         s.accessibility = .granted
+        s.systemAudio = .unknown
         s.lastDictation = "Can we move the review to Thursday at three? I'll send the notes before then."
 
         func backdrop(_ scheme: ColorScheme) -> some View {
@@ -53,9 +55,46 @@ enum Snapshot {
                 save(v, scheme, "\(dir)/tinyasr-app-ui-setup-\(step.rawValue)-\(tag).png")
             }
 
-            save(ZStack { backdrop(scheme); card(SettingsPane(state: s), scheme) }.frame(width: 540, height: 430),
+            save(ZStack { backdrop(scheme); card(SettingsPane(state: s), scheme) }.frame(width: 560, height: 620),
                  scheme, "\(dir)/tinyasr-app-ui-settings-\(tag).png")
         }
+    }
+
+    /// `TinyASR --preview` puts the caption bar, the dictation indicator and the setup window on screen
+    /// with sample text for a minute, so the Liquid Glass look can be seen for real.
+    static func preview() {
+        let s = AppState()
+        s.model = .ready; s.mic = .granted; s.accessibility = .granted
+        s.lastDictation = "Can we move the review to Thursday at three? I'll send the notes before then."
+        guard let screen = NSScreen.main?.visibleFrame else { return }
+        func panel<V: View>(_ v: V, _ rect: NSRect, mouse: Bool = false) -> NSPanel {
+            let p = NSPanel(contentRect: rect, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+            p.level = .statusBar; p.isOpaque = false; p.backgroundColor = .clear; p.hasShadow = false
+            p.ignoresMouseEvents = !mouse
+            p.contentView = NSHostingView(rootView: v)
+            p.orderFrontRegardless()
+            return p
+        }
+        let w = min(980, screen.width - 80)
+        let keep: [NSWindow] = [
+            panel(CaptionBar(done: "I understand that your order arrived late and that one of the items was damaged.",
+                             open: "I have issued a full refund for the damaged").frame(width: w, height: 110, alignment: .bottom),
+                  NSRect(x: screen.midX - w / 2, y: screen.minY + 40, width: w, height: 110)),
+            panel(VStack(spacing: 16) {
+                    DictationPill(state: .listening, level: 0.5, text: "")
+                    DictationPill(state: .listening, level: 0.7, text: "Can we move the review to Thursday at three")
+                  }.padding(20).frame(width: 460, height: 160),
+                  NSRect(x: screen.minX + 60, y: screen.midY, width: 460, height: 160)),
+            panel(MenuPanel(state: s).surface(RoundedRectangle(cornerRadius: 16, style: .continuous), fallback: Look.panel(.dark)),
+                  NSRect(x: screen.maxX - 380, y: screen.maxY - 380, width: 352, height: 360), mouse: true),
+        ]
+        let setup = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 560, height: 440), styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
+        setup.titlebarAppearsTransparent = true; setup.titleVisibility = .hidden
+        setup.contentView = NSHostingView(rootView: Onboarding(state: s))
+        setup.center(); setup.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 60) { _ = keep; NSApp.terminate(nil) }
+        NSApp.run()
     }
 
     static func save<V: View>(_ view: V, _ scheme: ColorScheme, _ path: String) {

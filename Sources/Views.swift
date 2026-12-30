@@ -4,6 +4,11 @@ import SwiftUI
 
 enum Look {
     static let accent = Color(red: 0.89, green: 0.20, blue: 0.27)
+    static let captions = Color.blue
+    static let model = Color.blue
+    static let typing = Color.indigo
+    static let systemAudio = Color.teal
+    static let done = Color.green
     static func panel(_ scheme: ColorScheme) -> Color {
         scheme == .dark ? Color(white: 0.13).opacity(0.96) : Color(white: 0.985).opacity(0.97)
     }
@@ -32,6 +37,16 @@ struct Mark: View {
     }
 }
 
+struct Shortcut: View {
+    let choice: HotkeyChoice
+    var scale: CGFloat = 1
+    var body: some View {
+        HStack(spacing: 3 * scale) { ForEach(choice.keys, id: \.self) { KeyCap(text: $0).scaleEffect(scale).padding(.horizontal, (scale - 1) * 10) } }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(choice.spoken)
+    }
+}
+
 struct KeyCap: View {
     let text: String
     @Environment(\.colorScheme) var scheme
@@ -39,15 +54,15 @@ struct KeyCap: View {
         Text(text)
             .font(.system(size: 11, weight: .semibold, design: .rounded))
             .padding(.horizontal, 6).frame(minWidth: 20, minHeight: 20)
-            .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(Look.tile(scheme)))
-            .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(Look.hairline(scheme)))
+            .surface(RoundedRectangle(cornerRadius: 6, style: .continuous), fallback: Look.tile(scheme))
+            .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Look.hairline(scheme)))
     }
 }
 
 // MARK: - Menu bar panel
 
 struct MenuPanel: View {
-    @ObservedObject var state: AppState
+    let state: AppState
     var onCaptions: (Bool) -> Void = { _ in }
     var onSettings: () -> Void = {}
     var onSetup: () -> Void = {}
@@ -67,17 +82,18 @@ struct MenuPanel: View {
             }
 
             VStack(spacing: 8) {
-                row(icon: "captions.bubble.fill", tint: .blue, title: "Live captions",
+                row(icon: "captions.bubble.fill", tint: Look.captions, title: "Live captions",
                     detail: state.captionsOn ? "Listening to your Mac" : "Anything your Mac plays") {
-                    Toggle("", isOn: Binding(get: { state.captionsOn }, set: { onCaptions($0) }))
+                    Toggle("Live captions", isOn: Binding(get: { state.captionsOn }, set: { onCaptions($0) }))
                         .toggleStyle(.switch).controlSize(.small).labelsHidden()
                         .disabled(state.model != .ready)
                 }
                 row(icon: "mic.fill", tint: Look.accent, title: "Dictation",
                     detail: state.dictation == .idle ? "Types into any app" : "Listening…") {
-                    HStack(spacing: 3) { ForEach(state.hotkey.keys, id: \.self) { KeyCap(text: $0) } }
+                    Shortcut(choice: state.hotkey)
                 }
             }
+            .glassGroup(spacing: 8)
 
             if !state.lastDictation.isEmpty {
                 VStack(alignment: .leading, spacing: 4) {
@@ -91,7 +107,7 @@ struct MenuPanel: View {
 
             HStack(spacing: 14) {
                 footerButton("Settings…", action: onSettings)
-                if state.mic != .granted || state.accessibility != .granted || state.model != .ready {
+                if state.needsSetup {
                     footerButton("Finish setup", action: onSetup)
                 }
                 Spacer()
@@ -128,7 +144,7 @@ struct MenuPanel: View {
             trailing()
         }
         .padding(10)
-        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Look.tile(scheme)))
+        .surface(RoundedRectangle(cornerRadius: 12, style: .continuous), interactive: true, fallback: Look.tile(scheme))
     }
 
     func footerButton(_ t: String, action: @escaping () -> Void) -> some View {
@@ -166,11 +182,7 @@ struct CaptionBar: View {
         .truncationMode(.head)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 26).padding(.vertical, 16)
-        .background(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .fill(Color.black.opacity(0.72))
-                .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(.white.opacity(0.08)))
-        )
+        .surface(RoundedRectangle(cornerRadius: 22, style: .continuous), tint: .black.opacity(0.55), fallback: .black.opacity(0.72))
         .environment(\.colorScheme, .dark)
     }
 }
@@ -202,9 +214,8 @@ struct DictationPill: View {
             }
         }
         .padding(.leading, 8).padding(.trailing, 16).padding(.vertical, 7)
-        .background(Capsule().fill(Look.panel(scheme)))
-        .overlay(Capsule().strokeBorder(Look.hairline(scheme)))
-        .shadow(color: .black.opacity(0.18), radius: 14, y: 6)
+        .surface(Capsule(), fallback: Look.panel(scheme))
+        .shadow(color: .black.opacity(0.12), radius: 12, y: 5)
         .fixedSize()
     }
 }
@@ -228,7 +239,7 @@ struct Bars: View {
 enum SetupStep: Int, CaseIterable { case welcome, model, microphone, accessibility, systemAudio, done }
 
 struct Onboarding: View {
-    @ObservedObject var state: AppState
+    let state: AppState
     @State var step: SetupStep = .welcome
     var onDownload: () -> Void = {}
     var onMic: () -> Void = {}
@@ -257,8 +268,7 @@ struct Onboarding: View {
                     Button("Not now") { advance() }.buttonStyle(.plain).foregroundStyle(.secondary).font(.system(size: 13))
                         .padding(.trailing, 12)
                 }
-                Button(primaryTitle, action: primary)
-                    .buttonStyle(Primary())
+                PrimaryButton(title: primaryTitle, action: primary)
                     .disabled(primaryDisabled)
             }
             .padding(.horizontal, 28).padding(.bottom, 24)
@@ -270,11 +280,11 @@ struct Onboarding: View {
     @ViewBuilder var hero: some View {
         switch step {
         case .welcome: Mark(size: 88).shadow(color: Look.accent.opacity(0.35), radius: 18, y: 8)
-        case .model: symbol("arrow.down.circle.fill", .blue)
+        case .model: symbol("arrow.down.circle.fill", Look.model)
         case .microphone: symbol("mic.fill", Look.accent)
-        case .accessibility: symbol("keyboard.fill", .indigo)
-        case .systemAudio: symbol("speaker.wave.2.fill", .teal)
-        case .done: symbol("checkmark", .green)
+        case .accessibility: symbol("keyboard.fill", Look.typing)
+        case .systemAudio: symbol("speaker.wave.2.fill", Look.systemAudio)
+        case .done: symbol("checkmark", Look.done)
         }
     }
 
@@ -329,9 +339,7 @@ struct Onboarding: View {
         case .accessibility: grantedBadge(state.accessibility)
         case .systemAudio: grantedBadge(state.systemAudio)
         case .done:
-            HStack(spacing: 6) {
-                ForEach(state.hotkey.keys, id: \.self) { KeyCap(text: $0).scaleEffect(1.3).padding(.horizontal, 4) }
-            }
+            Shortcut(choice: state.hotkey, scale: 1.3)
         default: EmptyView()
         }
     }
@@ -396,7 +404,9 @@ struct Onboarding: View {
 // MARK: - Settings
 
 struct SettingsPane: View {
-    @ObservedObject var state: AppState
+    @Bindable var state: AppState
+    var onOpenPrivacy: (String) -> Void = { _ in }
+
     var body: some View {
         Form {
             Section("Dictation") {
@@ -410,13 +420,36 @@ struct SettingsPane: View {
                 }
                 .pickerStyle(.segmented)
             }
+            Section("Permissions") {
+                PermissionRow(title: "Microphone", icon: "mic.fill", value: state.mic) { onOpenPrivacy("Privacy_Microphone") }
+                PermissionRow(title: "Accessibility", icon: "keyboard.fill", value: state.accessibility) { onOpenPrivacy("Privacy_Accessibility") }
+                PermissionRow(title: "System audio", icon: "speaker.wave.2.fill", value: state.systemAudio) { onOpenPrivacy("Privacy_AudioCapture") }
+            }
             Section("Model") {
                 LabeledContent("Languages", value: "English, Spanish, Italian, Portuguese")
                 LabeledContent("Runs on", value: "This Mac's GPU, offline")
             }
         }
         .formStyle(.grouped)
-        .frame(width: 440, height: 330)
+        .frame(width: 460, height: 520)
+    }
+}
+
+struct PermissionRow: View {
+    let title: String
+    let icon: String
+    let value: Permission
+    var open: () -> Void
+    var body: some View {
+        LabeledContent {
+            if value == .granted {
+                Label("Allowed", systemImage: "checkmark.circle.fill").labelStyle(Chip(color: Look.done))
+            } else {
+                Button("Open Settings", action: open).controlSize(.small)
+            }
+        } label: {
+            Label(title, systemImage: icon)
+        }
     }
 }
 
@@ -443,5 +476,8 @@ struct Meter: View {
             }
         }
         .frame(height: 6)
+        .accessibilityElement()
+        .accessibilityLabel("Download progress")
+        .accessibilityValue("\(Int(value * 100)) percent")
     }
 }

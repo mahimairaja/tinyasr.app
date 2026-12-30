@@ -10,6 +10,11 @@ enum Main {
             Snapshot.run(into: args[i + 1])
             return
         }
+        if args.contains("--preview") {
+            app.setActivationPolicy(.accessory)
+            Snapshot.preview()
+            return
+        }
         let delegate = AppDelegate()
         app.delegate = delegate
         app.setActivationPolicy(.accessory)

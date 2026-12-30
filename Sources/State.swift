@@ -1,4 +1,5 @@
-import SwiftUI
+import Foundation
+import Observation
 
 enum ModelState: Equatable {
     case missing
@@ -24,6 +25,15 @@ enum HotkeyChoice: String, CaseIterable, Identifiable {
         }
     }
     var title: String { "Hold " + keys.joined(separator: " ") }
+    /// How VoiceOver reads it.
+    var spoken: String {
+        switch self {
+        case .optionSpace: return "Hold Option Space"
+        case .controlSpace: return "Hold Control Space"
+        case .fn: return "Hold Function"
+        case .rightCommand: return "Hold right Command"
+        }
+    }
 }
 
 enum CaptionSize: String, CaseIterable, Identifiable {
@@ -32,20 +42,39 @@ enum CaptionSize: String, CaseIterable, Identifiable {
     var points: CGFloat { self == .small ? 18 : self == .medium ? 22 : 28 }
 }
 
-final class AppState: ObservableObject {
-    @Published var model: ModelState = .missing
-    @Published var captionsOn = false
-    @Published var captionDone = ""
-    @Published var captionOpen = ""
-    @Published var dictation: DictationState = .idle
-    @Published var dictationText = ""
-    @Published var level: Float = 0 // 0...1, microphone loudness for the indicator
-    @Published var mic: Permission = .unknown
-    @Published var accessibility: Permission = .unknown
-    @Published var systemAudio: Permission = .unknown
-    @Published var lastError = ""
-    @Published var lastDictation = ""
-    @AppStorage("hotkey") var hotkey: HotkeyChoice = .optionSpace
-    @AppStorage("captionSize") var captionSize: CaptionSize = .medium
-    @AppStorage("onboarded") var onboarded = false
+/// Everything the views show. One instance, owned by the app delegate and passed to each view.
+@Observable
+final class AppState {
+    var model: ModelState = .missing
+    var captionsOn = false
+    var captionDone = ""
+    var captionOpen = ""
+    var dictation: DictationState = .idle
+    var dictationText = ""
+    var level: Float = 0 // 0...1, microphone loudness for the indicator
+    var mic: Permission = .unknown
+    var accessibility: Permission = .unknown
+    var systemAudio: Permission = .unknown
+    var lastDictation = ""
+
+    // Preferences, kept in UserDefaults.
+    var hotkey: HotkeyChoice {
+        didSet { UserDefaults.standard.set(hotkey.rawValue, forKey: "hotkey"); onHotkeyChange(hotkey) }
+    }
+    var captionSize: CaptionSize {
+        didSet { UserDefaults.standard.set(captionSize.rawValue, forKey: "captionSize") }
+    }
+    var onboarded: Bool {
+        didSet { UserDefaults.standard.set(onboarded, forKey: "onboarded") }
+    }
+    @ObservationIgnored var onHotkeyChange: (HotkeyChoice) -> Void = { _ in }
+
+    init() {
+        let d = UserDefaults.standard
+        hotkey = HotkeyChoice(rawValue: d.string(forKey: "hotkey") ?? "") ?? .optionSpace
+        captionSize = CaptionSize(rawValue: d.string(forKey: "captionSize") ?? "") ?? .medium
+        onboarded = d.bool(forKey: "onboarded")
+    }
+
+    var needsSetup: Bool { mic != .granted || accessibility != .granted || model != .ready }
 }

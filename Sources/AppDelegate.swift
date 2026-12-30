@@ -1,5 +1,4 @@
 import AppKit
-import Combine
 import SwiftUI
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
@@ -13,7 +12,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var pillPanel: NSPanel!
     private var setupWindow: NSWindow?
     private var settingsWindow: NSWindow?
-    private var bag: Set<AnyCancellable> = []
 
     // Captions
     private var captionEngine: Engine?
@@ -61,11 +59,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         hotkey.onDown = { [weak self] in self?.dictationDown() }
         hotkey.onUp = { [weak self] in self?.dictationUp() }
         hotkey.use(state.hotkey)
-        state.$model.sink { _ in }.store(in: &bag)
-        UserDefaults.standard.publisher(for: \.hotkeyRaw).dropFirst().receive(on: DispatchQueue.main).sink { [weak self] _ in
-            guard let self else { return }
-            self.hotkey.use(self.state.hotkey)
-        }.store(in: &bag)
+        state.onHotkeyChange = { [weak self] k in self?.hotkey.use(k) }
         NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
             self?.refreshPermissions()
         }
@@ -138,10 +132,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func showSettings() {
         if settingsWindow == nil {
-            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 440, height: 330), styleMask: [.titled, .closable], backing: .buffered, defer: false)
+            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 460, height: 520), styleMask: [.titled, .closable], backing: .buffered, defer: false)
             w.title = "TinyASR Settings"
             w.isReleasedWhenClosed = false
-            w.contentView = NSHostingView(rootView: SettingsPane(state: state))
+            w.contentView = NSHostingView(rootView: SettingsPane(state: state, onOpenPrivacy: { pane in
+                NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?\(pane)")!)
+            }))
             w.center()
             settingsWindow = w
         }
@@ -375,12 +371,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 }
 
-extension UserDefaults {
-    @objc dynamic var hotkeyRaw: String? { string(forKey: "hotkey") }
-}
-
 struct CaptionOverlay: View {
-    @ObservedObject var state: AppState
+    let state: AppState
     var body: some View {
         CaptionBar(done: state.captionDone, open: state.captionOpen, size: state.captionSize.points)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
@@ -388,7 +380,7 @@ struct CaptionOverlay: View {
 }
 
 struct PillOverlay: View {
-    @ObservedObject var state: AppState
+    let state: AppState
     var body: some View {
         DictationPill(state: state.dictation, level: state.level, text: state.dictationText)
             .animation(.easeOut(duration: 0.08), value: state.level)
