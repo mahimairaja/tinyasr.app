@@ -90,7 +90,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         captionPanel = overlay(CaptionOverlay(state: state), size: NSSize(width: 980, height: 110), movable: true)
         NotificationCenter.default.addObserver(self, selector: #selector(captionMoved), name: NSWindow.didMoveNotification, object: captionPanel)
-        pillPanel = overlay(PillOverlay(state: state), size: NSSize(width: 140, height: 60))
+        pillPanel = overlay(PillOverlay(state: state), size: Self.pillSize)
 
         hotkey.onDown = { [weak self] in self?.dictationDown() }
         hotkey.onUp = { [weak self] in self?.dictationUp() }
@@ -404,15 +404,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func showPill() {
         guard let screen = NSScreen.main else { return }
-        pillPanel.setFrame(Self.pillFrame(on: screen), display: true)
+        let f = Self.pillFrame(on: screen)
+        // Slides in a little from the right edge as it fades in.
+        pillPanel.setFrame(f.offsetBy(dx: 16, dy: 0), display: true)
         pillPanel.orderFrontRegardless()
-        NSAnimationContext.runAnimationGroup { $0.duration = 0.12; pillPanel.animator().alphaValue = 1 }
+        NSAnimationContext.runAnimationGroup {
+            $0.duration = 0.18; $0.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            pillPanel.animator().alphaValue = 1
+            pillPanel.animator().setFrame(f, display: true)
+        }
     }
 
-    /// Top right, just under the menu bar: only there to show it is listening.
+    /// On the right edge of the screen you are working on, 70% of the way down, where it is easy
+    /// to see from the corner of your eye that it is listening.
+    static let pillSize = NSSize(width: 190, height: 84)
     static func pillFrame(on screen: NSScreen) -> NSRect {
         let v = screen.visibleFrame
-        return NSRect(x: v.maxX - 150, y: v.maxY - 64, width: 140, height: 60)
+        return NSRect(x: v.maxX - 24 - pillSize.width, y: v.minY + v.height * 0.3 - pillSize.height / 2,
+                      width: pillSize.width, height: pillSize.height)
     }
 
     private func hidePill() {

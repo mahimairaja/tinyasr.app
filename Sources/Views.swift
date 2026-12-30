@@ -113,22 +113,22 @@ struct CaptionBar: View {
 /// A small waveform that moves with your voice while you hold the keys.
 struct DictationPill: View {
     let level: Float
-    @Environment(\.colorScheme) var scheme
 
     var body: some View {
-        HStack(spacing: 3) {
+        HStack(spacing: 4) {
             ForEach(0..<9, id: \.self) { i in
                 let shape: [CGFloat] = [0.3, 0.5, 0.75, 0.95, 1.0, 0.9, 0.7, 0.5, 0.3]
                 Capsule().fill(Look.accent)
-                    .frame(width: 3.5, height: 5 + 20 * shape[i] * CGFloat(max(0.12, level)))
+                    .frame(width: 5, height: 7 + 28 * shape[i] * CGFloat(max(0.12, level)))
             }
         }
-        .frame(height: 26)
-        .padding(.horizontal, 20).padding(.vertical, 10)
-        .surface(Capsule(), fallback: Look.panel(scheme))
-        .shadow(color: .black.opacity(0.12), radius: 12, y: 5)
+        .frame(height: 36)
+        .padding(.horizontal, 26).padding(.vertical, 14)
+        .surface(Capsule(), tint: .black.opacity(0.7), fallback: Color(white: 0.08).opacity(0.92))
+        .shadow(color: .black.opacity(0.25), radius: 14, y: 6)
         .fixedSize()
         .accessibilityLabel("Listening")
     }
 }
+
 

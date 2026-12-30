@@ -73,7 +73,8 @@ enum Snapshot {
 
             let pill = ZStack(alignment: .top) {
                 backdrop(scheme)
-                DictationPill(level: 0.6).padding(.top, 10)
+                DictationPill(level: 0.6).padding(.trailing, 24).padding(.top, 160)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
             }.frame(width: 1000, height: 260)
             save(pill, scheme, "\(dir)/tinyasr-app-ui-dictation-\(tag).png")
         }
@@ -93,7 +94,7 @@ enum Snapshot {
         let keep: [NSWindow] = [
             panel(PreviewCaptions(width: (screen.width * 0.6).rounded()).frame(width: (screen.width * 0.6).rounded(), height: 110, alignment: .bottom),
                   NSRect(x: screen.midX - (screen.width * 0.3).rounded(), y: screen.minY + screen.height * 0.25, width: (screen.width * 0.6).rounded(), height: 110)),
-            panel(DictationPill(level: 0.6).frame(width: 140, height: 60), AppDelegate.pillFrame(on: NSScreen.main!)),
+            panel(DictationPill(level: 0.6).frame(width: AppDelegate.pillSize.width, height: AppDelegate.pillSize.height), AppDelegate.pillFrame(on: NSScreen.main!)),
         ]
         DispatchQueue.main.asyncAfter(deadline: .now() + 60) { _ = keep; NSApp.terminate(nil) }
         NSApp.run()
