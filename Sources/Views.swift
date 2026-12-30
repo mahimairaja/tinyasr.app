@@ -54,6 +54,7 @@ struct CaptionBar: View {
 /// A small waveform that moves with your voice while you hold the keys.
 struct DictationPill: View {
     let level: Float
+    var width: CGFloat? = nil // set to the notch's width on MacBooks that have one
     @Environment(\.colorScheme) var scheme
 
     var body: some View {
@@ -65,6 +66,7 @@ struct DictationPill: View {
             }
         }
         .frame(height: 26)
+        .frame(minWidth: width.map { $0 - 40 })
         .padding(.horizontal, 20).padding(.vertical, 10)
         .surface(Capsule(), fallback: Look.panel(scheme))
         .shadow(color: .black.opacity(0.12), radius: 12, y: 5)

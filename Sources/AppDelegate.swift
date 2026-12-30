@@ -310,10 +310,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func showPill() {
-        guard let screen = NSScreen.main?.visibleFrame else { return }
-        pillPanel.setFrameOrigin(NSPoint(x: screen.midX - 100, y: screen.maxY - 74)) // top centre, under the menu bar
+        guard let screen = NSScreen.main else { return }
+        state.notchWidth = Self.notchWidth(of: screen).map { $0 + 16 }
+        pillPanel.setFrame(Self.pillFrame(on: screen), display: true)
         pillPanel.orderFrontRegardless()
         NSAnimationContext.runAnimationGroup { $0.duration = 0.12; pillPanel.animator().alphaValue = 1 }
+    }
+
+    /// Top centre. On a MacBook with a notch it sits right under the notch, as wide as it, so it
+    /// looks like it grows out of it; elsewhere it sits just under the menu bar.
+    static func notchWidth(of screen: NSScreen) -> CGFloat? {
+        guard screen.safeAreaInsets.top > 0, let l = screen.auxiliaryTopLeftArea, let r = screen.auxiliaryTopRightArea else { return nil }
+        return r.minX - l.maxX
+    }
+
+    static func pillFrame(on screen: NSScreen) -> NSRect {
+        let size = NSSize(width: max(200, (notchWidth(of: screen) ?? 0) + 40), height: 70)
+        let f = screen.frame
+        var top = screen.visibleFrame.maxY // under the menu bar
+        if screen.safeAreaInsets.top > 0, let l = screen.auxiliaryTopLeftArea, let r = screen.auxiliaryTopRightArea {
+            top = f.maxY - screen.safeAreaInsets.top
+            let notch = r.minX - l.maxX
+            return NSRect(x: l.maxX + (notch - size.width) / 2, y: top - size.height + 14, width: size.width, height: size.height)
+        }
+        return NSRect(x: f.midX - size.width / 2, y: top - size.height + 6, width: size.width, height: size.height)
     }
 
     private func hidePill() {
@@ -342,7 +362,7 @@ struct CaptionOverlay: View {
 struct PillOverlay: View {
     let state: AppState
     var body: some View {
-        DictationPill(level: state.level)
+        DictationPill(level: state.level, width: state.notchWidth)
             .animation(.easeOut(duration: 0.08), value: state.level)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
     }

@@ -75,7 +75,7 @@ enum Snapshot {
         let keep: [NSWindow] = [
             panel(CaptionBar(done: "and that one of the items was damaged.", open: "I have issued a full refund").frame(width: 900, height: 80, alignment: .bottom),
                   NSRect(x: screen.midX - 450, y: screen.minY + 40, width: 900, height: 80)),
-            panel(DictationPill(level: 0.6).frame(width: 200, height: 70), NSRect(x: screen.midX - 100, y: screen.maxY - 74, width: 200, height: 70)),
+            panel(DictationPill(level: 0.6).frame(width: 200, height: 70), AppDelegate.pillFrame(on: NSScreen.main!)),
         ]
         DispatchQueue.main.asyncAfter(deadline: .now() + 60) { _ = keep; NSApp.terminate(nil) }
         NSApp.run()
