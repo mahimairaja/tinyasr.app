@@ -20,7 +20,7 @@ A small menu bar app. It puts captions on anything your Mac plays, and it types 
 
 ## Install
 
-1. Download `TinyASR-0.1.1.dmg` from the [latest release](https://github.com/mahimairaja/tinyasr.app/releases/latest), open it, and drag TinyASR into Applications.
+1. Download the `.dmg` from the [latest release](https://github.com/mahimairaja/tinyasr.app/releases/latest), open it, and drag TinyASR into Applications.
 2. Open TinyASR from Applications. The app is not signed with an Apple developer certificate, so macOS says it could not verify it. Click **Done**, go to System Settings > Privacy & Security, click **Open Anyway**, then open TinyASR again and confirm.
 3. Look for the **t.** in the menu bar, at the top right. TinyASR has no window; a short note at the top right says it is running. If you cannot see the **t.**, a full menu bar or the notch may be hiding it: hold ⌘ and drag other icons out.
 4. On first launch it downloads the speech model (34 MB) from [Hugging Face](https://huggingface.co/mahimairaja/tinyasr.blood). The menu bar shows the progress.
