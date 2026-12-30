@@ -17,7 +17,6 @@ final class AppState {
     var captionOpen = ""
     var dictating = false
     var level: Float = 0 // 0...1, microphone loudness for the waveform
-    var notchWidth: CGFloat? = nil
 }
 
 enum Permission: Equatable { case unknown, granted, denied }

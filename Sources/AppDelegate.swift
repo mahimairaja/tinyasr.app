@@ -66,7 +66,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         item.menu = menu
 
         captionPanel = overlay(CaptionOverlay(state: state), size: NSSize(width: 980, height: 80))
-        pillPanel = overlay(PillOverlay(state: state), size: NSSize(width: 200, height: 70))
+        pillPanel = overlay(PillOverlay(state: state), size: NSSize(width: 140, height: 60))
 
         hotkey.onDown = { [weak self] in self?.dictationDown() }
         hotkey.onUp = { [weak self] in self?.dictationUp() }
@@ -176,7 +176,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func showCaption() {
         guard let screen = NSScreen.main?.visibleFrame else { return }
         let w = min(980, screen.width - 80)
-        captionPanel.setFrame(NSRect(x: screen.midX - w / 2, y: screen.minY + 40, width: w, height: 80), display: true)
+        captionPanel.setFrame(NSRect(x: screen.midX - w / 2, y: screen.minY + screen.height * 0.25, width: w, height: 80), display: true)
         if captionPanel.alphaValue < 1 {
             captionPanel.orderFrontRegardless()
             NSAnimationContext.runAnimationGroup { $0.duration = 0.15; captionPanel.animator().alphaValue = 1 }
@@ -227,7 +227,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             guard let self else { return }
             switch ev {
             case .partial(let p): self.dictPartial = p
-            case .commit(let c): self.dictCommits.append(c); self.dictPartial = ""
+            case .commit(let c): self.dictCommits.append(c); self.dictPartial = ""; self.typeNow(c)
             }
             self.note("dict \((self.dictCommits + [self.dictPartial]).joined(separator: " "))")
         }
@@ -257,23 +257,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         e.finish()
     }
 
+    /// Each finished sentence is typed the moment it is ready, while you are still talking.
+    private func typeNow(_ sentence: String) {
+        let text = (dictCommits.count > 1 ? " " : "") + sentence
+        if Typer.permission == .granted {
+            Typer.type(text)
+        } else {
+            // First time: macOS asks to allow typing. Until then the words wait on the clipboard.
+            let pb = NSPasteboard.general
+            let all = dictCommits.joined(separator: " ")
+            pb.clearContents()
+            pb.setString(all, forType: .string)
+            if dictCommits.count == 1 { Typer.ask() }
+        }
+    }
+
     private func dictationDone(_ e: Engine, _ why: String) {
         guard dictEngine === e else { return }
         dictEngine = nil
-        let text = dictCommits.joined(separator: " ").trimmingCharacters(in: .whitespaces)
-        if let r = dictReleased { note(String(format: "dictation text ready %.3f s after release: %@", Date().timeIntervalSince(r), text)) }
+        if let r = dictReleased {
+            note(String(format: "dictation done %.3f s after release: %@", Date().timeIntervalSince(r), dictCommits.joined(separator: " ")))
+        }
         state.dictating = false
         hidePill()
-        if !text.isEmpty {
-            if Typer.permission == .granted {
-                Typer.type(text)
-            } else {
-                // First time: macOS asks to allow typing. Until then the words wait on the clipboard.
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(text, forType: .string)
-                Typer.ask()
-            }
-        }
         if !why.isEmpty { note("dictation engine: \(why)") }
     }
 
@@ -287,7 +293,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             guard let self else { return }
             switch ev {
             case .partial(let p): self.dictPartial = p
-            case .commit(let c): self.dictCommits.append(c); self.dictPartial = ""
+            case .commit(let c): self.dictCommits.append(c); self.dictPartial = ""; self.typeNow(c)
             }
             self.note("dict \((self.dictCommits + [self.dictPartial]).joined(separator: " "))")
         }
@@ -311,29 +317,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func showPill() {
         guard let screen = NSScreen.main else { return }
-        state.notchWidth = Self.notchWidth(of: screen).map { $0 + 16 }
         pillPanel.setFrame(Self.pillFrame(on: screen), display: true)
         pillPanel.orderFrontRegardless()
         NSAnimationContext.runAnimationGroup { $0.duration = 0.12; pillPanel.animator().alphaValue = 1 }
     }
 
-    /// Top centre. On a MacBook with a notch it sits right under the notch, as wide as it, so it
-    /// looks like it grows out of it; elsewhere it sits just under the menu bar.
-    static func notchWidth(of screen: NSScreen) -> CGFloat? {
-        guard screen.safeAreaInsets.top > 0, let l = screen.auxiliaryTopLeftArea, let r = screen.auxiliaryTopRightArea else { return nil }
-        return r.minX - l.maxX
-    }
-
+    /// Top right, just under the menu bar: only there to show it is listening.
     static func pillFrame(on screen: NSScreen) -> NSRect {
-        let size = NSSize(width: max(200, (notchWidth(of: screen) ?? 0) + 40), height: 70)
-        let f = screen.frame
-        var top = screen.visibleFrame.maxY // under the menu bar
-        if screen.safeAreaInsets.top > 0, let l = screen.auxiliaryTopLeftArea, let r = screen.auxiliaryTopRightArea {
-            top = f.maxY - screen.safeAreaInsets.top
-            let notch = r.minX - l.maxX
-            return NSRect(x: l.maxX + (notch - size.width) / 2, y: top - size.height + 14, width: size.width, height: size.height)
-        }
-        return NSRect(x: f.midX - size.width / 2, y: top - size.height + 6, width: size.width, height: size.height)
+        let v = screen.visibleFrame
+        return NSRect(x: v.maxX - 150, y: v.maxY - 64, width: 140, height: 60)
     }
 
     private func hidePill() {
@@ -362,7 +354,7 @@ struct CaptionOverlay: View {
 struct PillOverlay: View {
     let state: AppState
     var body: some View {
-        DictationPill(level: state.level, width: state.notchWidth)
+        DictationPill(level: state.level)
             .animation(.easeOut(duration: 0.08), value: state.level)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
