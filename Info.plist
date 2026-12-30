@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleName</key><string>TinyASR</string>
+	<key>CFBundleDisplayName</key><string>TinyASR</string>
+	<key>CFBundleIdentifier</key><string>app.tinyasr.mac</string>
+	<key>CFBundleExecutable</key><string>TinyASR</string>
+	<key>CFBundlePackageType</key><string>APPL</string>
+	<key>CFBundleShortVersionString</key><string>0.1.0</string>
+	<key>CFBundleVersion</key><string>1</string>
+	<key>LSMinimumSystemVersion</key><string>15.0</string>
+	<key>LSUIElement</key><true/>
+	<key>NSMicrophoneUsageDescription</key><string>TinyASR listens only while you hold the dictation shortcut, and turns your words into text on this Mac.</string>
+	<key>NSAudioCaptureUsageDescription</key><string>TinyASR turns what your Mac plays into captions, on this Mac only. Nothing is recorded or sent anywhere.</string>
+</dict>
+</plist>
