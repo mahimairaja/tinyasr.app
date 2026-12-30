@@ -18,15 +18,18 @@ enum Snapshot {
                 backdrop(scheme)
                 VStack(spacing: 0) {
                     HStack(spacing: 18) {
-                        Image(systemName: "wifi"); Image(systemName: "waveform").fontWeight(.semibold)
+                        Image(systemName: "wifi"); Image(nsImage: NSImage(contentsOfFile: "Resources/menubar/menubar-idle@2x.png").map { $0.size = NSSize(width: 18, height: 18); $0.isTemplate = true; return $0 } ?? NSImage()).renderingMode(.template)
                         Image(systemName: "battery.75percent"); Text("Wed 1:08 PM").font(.system(size: 13))
                     }
                     .font(.system(size: 14)).padding(.horizontal, 16).frame(height: 24)
                     .frame(maxWidth: .infinity, alignment: .trailing)
                     .background(scheme == .dark ? Color.black.opacity(0.35) : Color.white.opacity(0.55))
                     VStack(alignment: .leading, spacing: 0) {
-                        HStack(spacing: 6) { Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).opacity(0); Text("Captions") }
+                        HStack(spacing: 6) { Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).opacity(0); Text("Captions"); Spacer(); Text("⌃⌥C").foregroundStyle(.secondary) }
                             .padding(.horizontal, 6).frame(height: 22)
+                        HStack(spacing: 6) { Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).opacity(0); Text("Caption Style").foregroundStyle(.white); Spacer(); Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(.white) }
+                            .padding(.horizontal, 6).frame(height: 22)
+                            .background(RoundedRectangle(cornerRadius: 5).fill(Color.accentColor))
                         HStack(spacing: 6) { Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).opacity(0); Text("Hold ⌥ Space to dictate").foregroundStyle(.secondary) }
                             .padding(.horizontal, 6).frame(height: 22)
                         Divider().padding(.vertical, 5).padding(.horizontal, 10)
@@ -39,19 +42,34 @@ enum Snapshot {
                     .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Look.panel(scheme)))
                     .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Look.hairline(scheme)))
                     .shadow(color: .black.opacity(0.25), radius: 16, y: 8)
+                    .overlay(alignment: .topTrailing) {
+                        VStack(alignment: .leading, spacing: 0) {
+                            HStack(spacing: 6) { Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)); Text("Dark") }.padding(.horizontal, 6).frame(height: 22)
+                            HStack(spacing: 6) { Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).opacity(0); Text("Light") }.padding(.horizontal, 6).frame(height: 22)
+                        }
+                        .font(.system(size: 13))
+                        .padding(5).frame(width: 110, alignment: .leading)
+                        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Look.panel(scheme)))
+                        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Look.hairline(scheme)))
+                        .shadow(color: .black.opacity(0.25), radius: 16, y: 8)
+                        .offset(x: 112, y: 22)
+                    }
                     .frame(maxWidth: .infinity, alignment: .trailing)
-                    .padding(.trailing, 150).padding(.top, 4)
+                    .padding(.trailing, 260).padding(.top, 4)
                     Spacer()
                 }
             }.frame(width: 1000, height: 260)
             save(menu, scheme, "\(dir)/tinyasr-app-ui-menu-\(tag).png")
 
-            let cap = ZStack(alignment: .bottom) {
-                Busy(dark: scheme == .dark)
-                CaptionBar(done: "I understand that your order arrived late and that one of the items was damaged.", open: "I have issued a full refund for the damaged item", seq: 2, maxWidth: 600)
-                    .padding(.bottom, 36)
-            }.frame(width: 1000, height: 260)
-            save(cap, scheme, "\(dir)/tinyasr-app-ui-captions-\(tag).png")
+            for style in CaptionStyle.allCases {
+                let cap = ZStack(alignment: .bottom) {
+                    Busy(dark: scheme == .dark)
+                    CaptionBar(done: "I understand that your order arrived late and that one of the items was damaged.", open: "I have issued a full refund for the damaged item", seq: 2, maxWidth: 600, style: style)
+                        .padding(.bottom, 36)
+                }.frame(width: 1000, height: 260)
+                let name = style == .dark ? "captions" : "captions-lightstyle"
+                save(cap, scheme, "\(dir)/tinyasr-app-ui-\(name)-\(tag).png")
+            }
 
             let pill = ZStack(alignment: .top) {
                 backdrop(scheme)

@@ -45,10 +45,13 @@ struct CaptionBar: View {
     let open: String
     var seq = 0 // which sentence `open` is; `done` is the one before
     var maxWidth: CGFloat = 900
+    var style: CaptionStyle = .dark
 
     static let now = NSFont.systemFont(ofSize: 23, weight: .medium)
     static let before = NSFont.systemFont(ofSize: 19, weight: .regular)
     static let padH: CGFloat = 22, padV: CGFloat = 14
+
+    private var ink: Color { style == .dark ? .white : .black }
 
     struct Line: Identifiable, Equatable { let id: String; let text: String; let current: Bool }
 
@@ -73,7 +76,7 @@ struct CaptionBar: View {
             ForEach(ls) { l in
                 Text(l.text)
                     .font(Font(l.current ? Self.now : Self.before))
-                    .foregroundStyle(.white.opacity(l.current ? 1 : 0.6))
+                    .foregroundStyle(ink.opacity(l.current ? 1 : 0.6))
                     .lineLimit(1)
                     .frame(height: l.current ? 30 : 25)
                     .transition(.asymmetric(insertion: .opacity.combined(with: .move(edge: .bottom)), removal: .opacity))
@@ -81,8 +84,10 @@ struct CaptionBar: View {
         }
         .fixedSize()
         .padding(.horizontal, Self.padH).padding(.vertical, Self.padV)
-        .surface(RoundedRectangle(cornerRadius: 14, style: .continuous), tint: .black.opacity(0.75), fallback: .black.opacity(0.88))
-        .environment(\.colorScheme, .dark)
+        .surface(RoundedRectangle(cornerRadius: 14, style: .continuous),
+                 tint: style == .dark ? .black.opacity(0.75) : .white.opacity(0.8),
+                 fallback: style == .dark ? .black.opacity(0.88) : Color(white: 0.97).opacity(0.96))
+        .environment(\.colorScheme, style == .dark ? .dark : .light)
         .animation(.easeOut(duration: 0.22), value: ls)
     }
 

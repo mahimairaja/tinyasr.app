@@ -6,6 +6,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func menuNeedsUpdate(_ m: NSMenu) {
         captionsItem.state = state.captionsOn ? .on : .off
         captionsItem.isEnabled = state.model == .ready
+        for i in styleMenu.items { i.state = i.tag == state.captionStyle.rawValue ? .on : .off }
         switch state.model {
         case .downloading(let p): hintItem.title = "Getting ready… \(Int(p * 100))%"
         case .failed: hintItem.title = "Couldn't download the speech model"
@@ -15,12 +16,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     let state = AppState()
     let store = ModelStore()
-    let hotkey = Hotkey()
+    let hotkey = Hotkey.dictation()
+    let captionKey = Hotkey.captions()
 
     private var item: NSStatusItem!
     private let menu = NSMenu()
     private var captionsItem: NSMenuItem!
     private var hintItem: NSMenuItem!
+    private let styleMenu = NSMenu()
     private var captionPanel: NSPanel!
     private var pillPanel: NSPanel!
 
@@ -47,17 +50,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         log?.write(Data(String(format: "%.3f %@\n", Date().timeIntervalSince(t0), s).utf8))
     }
 
+    /// The menu bar mark: the t with a full stop, drawn by macOS in the menu bar's own colour.
+    static func mark(_ name: String) -> NSImage? {
+        guard let img = Bundle.main.image(forResource: name) else {
+            return NSImage(systemSymbolName: name == "menubar-idle" ? "textformat" : "captions.bubble.fill", accessibilityDescription: "TinyASR")
+        }
+        img.size = NSSize(width: 18, height: 18)
+        img.isTemplate = true
+        img.accessibilityDescription = name == "menubar-idle" ? "TinyASR" : "TinyASR, captions on"
+        return img
+    }
+
     func applicationDidFinishLaunching(_ n: Notification) {
         state.model = store.ready ? .ready : .missing
 
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        item.button?.image = NSImage(systemSymbolName: "waveform", accessibilityDescription: "TinyASR")
+        item.button?.image = Self.mark("menubar-idle")
         // A plain macOS menu: Captions (checked when on), how to dictate, Quit.
-        captionsItem = NSMenuItem(title: "Captions", action: #selector(toggleCaptions), keyEquivalent: "")
+        captionsItem = NSMenuItem(title: "Captions", action: #selector(toggleCaptions), keyEquivalent: "c")
+        captionsItem.keyEquivalentModifierMask = [.control, .option]
         captionsItem.target = self
+        for style in CaptionStyle.allCases {
+            let i = NSMenuItem(title: style.title, action: #selector(pickStyle(_:)), keyEquivalent: "")
+            i.tag = style.rawValue; i.target = self
+            styleMenu.addItem(i)
+        }
+        let styleItem = NSMenuItem(title: "Caption Style", action: nil, keyEquivalent: "")
+        styleItem.submenu = styleMenu
         hintItem = NSMenuItem(title: "Hold ⌥ Space to dictate", action: nil, keyEquivalent: "")
         hintItem.isEnabled = false
         menu.addItem(captionsItem)
+        menu.addItem(styleItem)
         menu.addItem(hintItem)
         menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: "Quit TinyASR", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
@@ -65,12 +88,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.delegate = self
         item.menu = menu
 
-        captionPanel = overlay(CaptionOverlay(state: state), size: NSSize(width: 980, height: 110))
+        captionPanel = overlay(CaptionOverlay(state: state), size: NSSize(width: 980, height: 110), movable: true)
+        NotificationCenter.default.addObserver(self, selector: #selector(captionMoved), name: NSWindow.didMoveNotification, object: captionPanel)
         pillPanel = overlay(PillOverlay(state: state), size: NSSize(width: 140, height: 60))
 
         hotkey.onDown = { [weak self] in self?.dictationDown() }
         hotkey.onUp = { [weak self] in self?.dictationUp() }
         hotkey.start()
+        captionKey.onDown = { [weak self] in self?.toggleCaptions() }
+        captionKey.start()
 
         // The model downloads by itself the first time; the menu bar icon shows how far along it is.
         if !store.ready { download() }
@@ -85,11 +111,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         dictEngine?.kill()
     }
 
+    @objc private func pickStyle(_ sender: NSMenuItem) {
+        state.captionStyle = CaptionStyle(rawValue: sender.tag) ?? .dark
+    }
+
     @objc private func toggleCaptions() {
+        guard state.model == .ready else { return }
         state.captionsOn ? stopCaptions() : startCaptions()
     }
 
-    private func overlay<V: View>(_ v: V, size: NSSize) -> NSPanel {
+    private func overlay<V: View>(_ v: V, size: NSSize, movable: Bool = false) -> NSPanel {
         let p = NSPanel(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         p.level = .statusBar
         p.isOpaque = false
@@ -97,7 +128,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         p.hasShadow = false
         p.ignoresMouseEvents = true
         p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
-        let host = NSHostingView(rootView: v)
+        p.isMovableByWindowBackground = movable
+        let host: NSView
+        if movable {
+            let d = DragHost(rootView: v)
+            d.onDoubleClick = { [weak self] in self?.resetCaptionPlace() }
+            host = d
+        } else {
+            host = NSHostingView(rootView: v)
+        }
         host.frame = NSRect(origin: .zero, size: size)
         p.contentView = host
         p.alphaValue = 0
@@ -114,7 +153,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             guard let self else { return }
             self.state.model = why == nil ? .ready : .failed(why!)
             self.item.button?.title = ""
-            self.item.button?.image = NSImage(systemSymbolName: why == nil ? "waveform" : "exclamationmark.triangle", accessibilityDescription: "TinyASR")
+            self.item.button?.image = why == nil ? Self.mark("menubar-idle") : NSImage(systemSymbolName: "exclamationmark.triangle", accessibilityDescription: "TinyASR")
         }
         item.button?.image = NSImage(systemSymbolName: "arrow.down.circle", accessibilityDescription: "TinyASR is getting ready")
         store.download()
@@ -158,7 +197,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             systemAudio = a
         }
         state.captionsOn = true
-        item.button?.image = NSImage(systemSymbolName: "captions.bubble.fill", accessibilityDescription: "Captions on")
+        item.button?.image = Self.mark("menubar-captions-on")
         note("captions started")
     }
 
@@ -170,27 +209,74 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         fade?.cancel()
         captionPanel?.alphaValue = 0
         captionPanel?.orderOut(nil)
-        item?.button?.image = NSImage(systemSymbolName: "waveform", accessibilityDescription: "TinyASR")
+        item?.button?.image = Self.mark("menubar-idle")
+    }
+
+    /// Where the caption box sits. Drag it to move it, on any display; double-click it to put it
+    /// back. The place is kept as the point you left it at plus where that was on its display, so
+    /// if that display is gone it lands in the same spot on the main one.
+    private static let placeKey = "captionPlace"
+
+    private func captionFrame() -> NSRect {
+        var screen = NSScreen.main?.visibleFrame ?? .zero
+        var fx = 0.5, fy = 0.25
+        let p = (UserDefaults.standard.array(forKey: Self.placeKey) ?? []).compactMap { ($0 as? NSNumber)?.doubleValue ?? Double($0 as? String ?? "") }
+        if p.count == 4 {
+            let pt = NSPoint(x: p[0], y: p[1])
+            if let s = NSScreen.screens.first(where: { $0.visibleFrame.insetBy(dx: -1, dy: -1).contains(pt) }) {
+                screen = s.visibleFrame
+                fx = Double((pt.x - screen.minX) / screen.width); fy = Double((pt.y - screen.minY) / screen.height)
+            } else { fx = p[2]; fy = p[3] }
+        }
+        let w = (screen.width * 0.6).rounded(), h: CGFloat = 110
+        state.captionWidth = w
+        var r = NSRect(x: screen.minX + screen.width * fx - w / 2, y: screen.minY + screen.height * fy, width: w, height: h)
+        r.origin.x = min(max(r.minX, screen.minX - w * 0.3), screen.maxX - w * 0.7)
+        r.origin.y = min(max(r.minY, screen.minY), screen.maxY - h)
+        return r
+    }
+
+    @objc private func captionMoved() {
+        // Only a drag by hand counts; the app's own moves are not a choice of place.
+        guard captionPanel.alphaValue > 0, NSEvent.pressedMouseButtons & 1 != 0 else { return }
+        let f = captionPanel.frame
+        let pt = NSPoint(x: f.midX, y: f.minY)
+        guard let screen = (NSScreen.screens.first { $0.frame.contains(pt) } ?? captionPanel.screen)?.visibleFrame else { return }
+        UserDefaults.standard.set([Double(pt.x), Double(pt.y),
+                                   Double((pt.x - screen.minX) / screen.width), Double((pt.y - screen.minY) / screen.height)], forKey: Self.placeKey)
+    }
+
+    private func resetCaptionPlace() {
+        UserDefaults.standard.removeObject(forKey: Self.placeKey)
+        NSAnimationContext.runAnimationGroup { $0.duration = 0.25; captionPanel.animator().setFrame(captionFrame(), display: true) }
     }
 
     private func showCaption() {
-        guard let screen = NSScreen.main?.visibleFrame else { return }
-        let w = (screen.width * 0.6).rounded()
-        state.captionWidth = w
-        captionPanel.setFrame(NSRect(x: screen.midX - w / 2, y: screen.minY + screen.height * 0.25, width: w, height: 110), display: true)
         if captionPanel.alphaValue < 1 {
+            captionPanel.setFrame(captionFrame(), display: true)
+            note("caption frame \(captionPanel.frame)")
+            captionPanel.ignoresMouseEvents = false
             captionPanel.orderFrontRegardless()
             NSAnimationContext.runAnimationGroup { $0.duration = 0.15; captionPanel.animator().alphaValue = 1 }
         }
+        scheduleFade(after: 4)
+    }
+
+    private func scheduleFade(after seconds: Double) {
         fade?.cancel()
         let f = DispatchWorkItem { [weak self] in
             guard let self else { return }
+            // Never fade from under the pointer, so the box can be grabbed and moved.
+            if self.captionPanel.frame.contains(NSEvent.mouseLocation) { self.scheduleFade(after: 1); return }
             NSAnimationContext.runAnimationGroup({ $0.duration = 0.6; self.captionPanel.animator().alphaValue = 0 }) {
-                if self.captionPanel.alphaValue == 0 { self.state.captionDone = ""; self.state.captionOpen = "" }
+                if self.captionPanel.alphaValue == 0 {
+                    self.captionPanel.ignoresMouseEvents = true
+                    self.state.captionDone = ""; self.state.captionOpen = ""
+                }
             }
         }
         fade = f
-        DispatchQueue.main.asyncAfter(deadline: .now() + 4, execute: f)
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: f)
     }
 
     private var wavTimer: DispatchSourceTimer?
@@ -347,7 +433,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 struct CaptionOverlay: View {
     let state: AppState
     var body: some View {
-        CaptionBar(done: state.captionDone, open: state.captionOpen, seq: state.captionSeq, maxWidth: state.captionWidth)
+        CaptionBar(done: state.captionDone, open: state.captionOpen, seq: state.captionSeq, maxWidth: state.captionWidth, style: state.captionStyle)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
     }
 }
@@ -359,4 +445,15 @@ struct PillOverlay: View {
             .animation(.easeOut(duration: 0.08), value: state.level)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
+}
+
+/// A hosting view that lets a drag anywhere on it move its window, shows an open hand over it,
+/// and reports a double-click.
+final class DragHost<V: View>: NSHostingView<V> {
+    var onDoubleClick: (() -> Void)?
+    override var mouseDownCanMoveWindow: Bool { true }
+    override func mouseDown(with e: NSEvent) {
+        if e.clickCount == 2 { onDoubleClick?() } else { super.mouseDown(with: e) }
+    }
+    override func resetCursorRects() { addCursorRect(bounds, cursor: .openHand) }
 }
