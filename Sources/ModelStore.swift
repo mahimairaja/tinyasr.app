@@ -2,7 +2,8 @@ import CryptoKit
 import Foundation
 
 /// The TinyASR model and Silero VAD, downloaded once from Hugging Face into Application Support.
-/// This download is the only time the app uses the network.
+/// This download, with a small config.json Hugging Face uses to count downloads, is the only time
+/// the app uses the network.
 final class ModelStore: NSObject, URLSessionDownloadDelegate {
     static let base = "https://huggingface.co/mahimairaja/tinyasr.blood/resolve/main/"
     struct Item { let name: String; let size: Int64; let sha256: String; let gz: Bool }
@@ -32,6 +33,8 @@ final class ModelStore: NSObject, URLSessionDownloadDelegate {
         queue = Self.items.filter { !FileManager.default.fileExists(atPath: dir.appendingPathComponent($0.gz ? String($0.name.dropLast(3)) : $0.name).path) }
         doneBytes = Self.items.filter { i in !queue.contains { $0.name == i.name } }.reduce(0) { $0 + $1.size }
         session = URLSession(configuration: .ephemeral, delegate: self, delegateQueue: .main)
+        // Hugging Face counts a download when config.json is fetched, not the model files.
+        if !queue.isEmpty { URLSession(configuration: .ephemeral).dataTask(with: URL(string: Self.base + "config.json")!).resume() }
         next()
     }
 
