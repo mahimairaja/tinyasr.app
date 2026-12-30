@@ -9,21 +9,11 @@ enum GlassSwitch {
 
 extension View {
     @ViewBuilder
-    func surface<S: Shape>(_ shape: S, tint: Color? = nil, interactive: Bool = false, fallback: Color) -> some View {
+    func surface<S: Shape>(_ shape: S, tint: Color? = nil, fallback: Color) -> some View {
         if #available(macOS 26, *), GlassSwitch.on {
-            self.glassEffect(Glass.regular.tint(tint).interactive(interactive), in: shape)
+            self.glassEffect(Glass.regular.tint(tint), in: shape)
         } else {
             self.background(shape.fill(fallback))
-        }
-    }
-
-    /// Groups the glass surfaces inside, so they render together and blend when they come close.
-    @ViewBuilder
-    func glassGroup(spacing: CGFloat = 8) -> some View {
-        if #available(macOS 26, *), GlassSwitch.on {
-            GlassEffectContainer(spacing: spacing) { self }
-        } else {
-            self
         }
     }
 }

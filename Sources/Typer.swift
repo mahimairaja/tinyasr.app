@@ -11,7 +11,6 @@ enum Typer {
         _ = AXIsProcessTrustedWithOptions([key: true] as CFDictionary)
     }
 
-
     /// Types the text into the focused app as keystrokes, so the clipboard is never touched.
     static func type(_ text: String) {
         let src = CGEventSource(stateID: .combinedSessionState)

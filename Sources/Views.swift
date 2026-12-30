@@ -11,27 +11,6 @@ enum Look {
     static func hairline(_ scheme: ColorScheme) -> Color {
         scheme == .dark ? Color.white.opacity(0.10) : Color.black.opacity(0.08)
     }
-    static func tile(_ scheme: ColorScheme) -> Color {
-        scheme == .dark ? Color.white.opacity(0.06) : Color.black.opacity(0.035)
-    }
-}
-
-/// The app's mark: a few bars of a sound wave in a rounded square.
-struct Mark: View {
-    var size: CGFloat = 28
-    var body: some View {
-        RoundedRectangle(cornerRadius: size * 0.27, style: .continuous)
-            .fill(LinearGradient(colors: [Look.accent, Color(red: 0.70, green: 0.08, blue: 0.18)], startPoint: .top, endPoint: .bottom))
-            .frame(width: size, height: size)
-            .overlay(
-                HStack(spacing: size * 0.07) {
-                    ForEach([0.30, 0.62, 0.95, 0.55, 0.36], id: \.self) { h in
-                        Capsule().fill(.white).frame(width: size * 0.085, height: size * 0.62 * h)
-                    }
-                }
-            )
-            .accessibilityHidden(true)
-    }
 }
 
 // MARK: - Caption bar
@@ -130,5 +109,3 @@ struct DictationPill: View {
         .accessibilityLabel("Listening")
     }
 }
-
-

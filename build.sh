@@ -12,6 +12,7 @@ swiftc -swift-version 5 -parse-as-library -O -target arm64-apple-macos15.0 -o "$
 cp Info.plist "$APP/Contents/Info.plist"
 iconutil -c icns Resources/AppIcon.iconset -o "$APP/Contents/Resources/AppIcon.icns"
 cp Resources/menubar/*.png "$APP/Contents/Resources/"
+cp LICENSE NOTICE "$APP/Contents/Resources/"
 cp "$TOOL" "$APP/Contents/Resources/tinyasr-blood"
 chmod +x "$APP/Contents/Resources/tinyasr-blood"
 codesign --force --sign - "$APP/Contents/Resources/tinyasr-blood"

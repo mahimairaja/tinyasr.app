@@ -33,11 +33,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var fade: DispatchWorkItem?
 
     // Dictation
-    private var dictEngine: Engine?
+    var dictEngine: Engine?
     private var mic: Mic?
-    private var dictCommits: [String] = []
-    private var dictPartial = ""
-    private var dictStart = Date()
+    var dictCommits: [String] = []
+    var dictPartial = ""
+    var dictStart = Date()
+    var typing = true
+    var checkTimer: DispatchSourceTimer?
     private var dictReleased: Date?
 
     private let log: FileHandle? = {
@@ -101,9 +103,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // The model downloads by itself the first time; the menu bar icon shows how far along it is.
         if !store.ready { download() }
 
-        let env = ProcessInfo.processInfo.environment
-        if env["TINYASR_CAPTIONS"] != nil { startCaptions() }
-        if let wav = env["TINYASR_DICTATE_WAV"] { testDictation(wav) }
+        runChecks()
     }
 
     func applicationWillTerminate(_ n: Notification) {
@@ -185,7 +185,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         captionEngine = e
 
         if let wav = ProcessInfo.processInfo.environment["TINYASR_WAV"] {
-            feedWav(wav, into: e) // testing without system audio
+            feed(wav, into: e) // a check, in place of system audio
         } else {
             let a = SystemAudio()
             a.onAudio = { [weak e] d in e?.write(d) }
@@ -254,7 +254,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func showCaption() {
         if captionPanel.alphaValue < 1 {
             captionPanel.setFrame(captionFrame(), display: true)
-            note("caption frame \(captionPanel.frame)")
             captionPanel.ignoresMouseEvents = false
             captionPanel.orderFrontRegardless()
             NSAnimationContext.runAnimationGroup { $0.duration = 0.15; captionPanel.animator().alphaValue = 1 }
@@ -279,23 +278,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: f)
     }
 
-    private var wavTimer: DispatchSourceTimer?
-    private func feedWav(_ path: String, into e: Engine) {
-        guard let d = FileManager.default.contents(atPath: path), d.count > 44 else { return }
-        let pcm = d.subdata(in: 44..<d.count)
-        var off = 0
-        let t = DispatchSource.makeTimerSource(queue: .global())
-        t.schedule(deadline: .now(), repeating: .milliseconds(100))
-        t.setEventHandler { [weak e] in
-            guard off < pcm.count else { return }
-            let n = min(3200, pcm.count - off)
-            e?.write(pcm.subdata(in: off..<off + n))
-            off += n
-        }
-        t.resume()
-        wavTimer = t
-    }
-
     // MARK: Dictation
 
     func dictationDown() {
@@ -308,18 +290,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return
         case .granted: break
         }
-        let e = Engine()
-        dictCommits = []; dictPartial = ""
-        e.onEvent = { [weak self] ev in
-            guard let self else { return }
-            switch ev {
-            case .partial(let p): self.dictPartial = p
-            case .commit(let c): self.dictCommits.append(c); self.dictPartial = ""; self.typeNow(c)
-            }
-            self.note("dict \((self.dictCommits + [self.dictPartial]).joined(separator: " "))")
-        }
-        e.onExit = { [weak self] why in self?.dictationDone(e, why) }
-        do { try e.start(model: store.model, vad: store.vad) } catch { alert("Cannot start dictation", "\(error)"); return }
+        guard let e = dictationEngine() else { return }
         let m = Mic()
         m.onAudio = { [weak e] d in e?.write(d) }
         m.onLevel = { [weak self] l in DispatchQueue.main.async { self?.state.level = l } }
@@ -344,8 +315,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         e.finish()
     }
 
+    /// A speech engine for one hold of the shortcut. Each finished sentence is typed as it comes.
+    func dictationEngine() -> Engine? {
+        let e = Engine()
+        dictCommits = []; dictPartial = ""
+        e.onEvent = { [weak self] ev in
+            guard let self else { return }
+            switch ev {
+            case .partial(let p): self.dictPartial = p
+            case .commit(let c): self.dictCommits.append(c); self.dictPartial = ""; self.typeNow(c)
+            }
+            self.note("dict \((self.dictCommits + [self.dictPartial]).joined(separator: " "))")
+        }
+        e.onExit = { [weak self] why in self?.dictationDone(e, why) }
+        do { try e.start(model: store.model, vad: store.vad) } catch { alert("Cannot start dictation", "\(error)"); return nil }
+        return e
+    }
+
     /// Each finished sentence is typed the moment it is ready, while you are still talking.
     private func typeNow(_ sentence: String) {
+        guard typing else { return } // checks run without touching the focused app or the clipboard
         let text = (dictCommits.count > 1 ? " " : "") + sentence
         if Typer.permission == .granted {
             Typer.type(text)
@@ -359,7 +348,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    private func dictationDone(_ e: Engine, _ why: String) {
+    func dictationDone(_ e: Engine, _ why: String) {
         guard dictEngine === e else { return }
         dictEngine = nil
         if let r = dictReleased {
@@ -370,39 +359,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if !why.isEmpty { note("dictation engine: \(why)") }
     }
 
-    /// Holds the shortcut for as long as a 16 kHz WAV lasts, feeding it in place of the microphone.
-    private func testDictation(_ path: String) {
-        guard let d = FileManager.default.contents(atPath: path), d.count > 44, store.ready else { return }
-        let pcm = d.subdata(in: 44..<d.count)
-        let e = Engine()
-        dictCommits = []; dictPartial = ""
-        e.onEvent = { [weak self] ev in
-            guard let self else { return }
-            switch ev {
-            case .partial(let p): self.dictPartial = p
-            case .commit(let c): self.dictCommits.append(c); self.dictPartial = ""; self.typeNow(c)
-            }
-            self.note("dict \((self.dictCommits + [self.dictPartial]).joined(separator: " "))")
-        }
-        e.onExit = { [weak self] why in self?.dictationDone(e, why) }
-        try? e.start(model: store.model, vad: store.vad)
-        dictEngine = e; dictStart = Date(); state.dictating = true; showPill()
-        note("dictation down")
-        var off = 0
-        let t = DispatchSource.makeTimerSource(queue: .main)
-        t.schedule(deadline: .now(), repeating: .milliseconds(100))
-        t.setEventHandler { [weak self] in
-            guard let self else { return }
-            if off >= pcm.count { t.cancel(); self.wavTimer = nil; self.dictationUp(); return }
-            let n = min(3200, pcm.count - off)
-            e.write(pcm.subdata(in: off..<off + n)); off += n
-            self.state.level = 0.5
-        }
-        t.resume()
-        wavTimer = t
-    }
-
-    private func showPill() {
+    func showPill() {
         guard let screen = NSScreen.main else { return }
         let f = Self.pillFrame(on: screen)
         // Slides in a little from the right edge as it fades in.

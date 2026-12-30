@@ -1,0 +1,21 @@
+tinyasr.app
+Copyright 2026 Mahimai Raja J
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+This app is built on the following work.
+
+1. tinyasr.blood (https://github.com/mahimairaja/tinyasr.blood), Apache License 2.0.
+   The release app bundles its tinyasr-blood speech engine. See that project's
+   NOTICE for the work it is derived from, including tinyasr
+   (https://github.com/dkaraush/tinyasr, Apache License 2.0).
+
+2. The TinyASR speech model (downloaded on first launch from
+   https://huggingface.co/mahimairaja/tinyasr.blood, not part of this
+   repository) was trained primarily on YODAS v3
+   (https://huggingface.co/datasets/espnet/yodas3) by ESPnet, licensed
+   CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/).
+
+3. Silero VAD (https://github.com/snakers4/silero-vad), MIT License,
+   Copyright (c) 2020-present Silero Team. The silero_vad.onnx model file is
+   downloaded on first launch and is not part of this repository.
