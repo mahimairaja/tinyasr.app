@@ -13,13 +13,36 @@ enum Snapshot {
         }
         for scheme in [ColorScheme.light, .dark] {
             let tag = scheme == .dark ? "dark" : "light"
-            let s = AppState(); s.model = .ready
-            let menu = ZStack {
+            // A drawing of the native menu (the real one can't be drawn offscreen).
+            let menu = ZStack(alignment: .topTrailing) {
                 backdrop(scheme)
-                MenuPanel(state: s).background(Look.panel(scheme))
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Look.hairline(scheme)))
-                    .shadow(color: .black.opacity(0.22), radius: 24, y: 10)
+                VStack(spacing: 0) {
+                    HStack(spacing: 18) {
+                        Image(systemName: "wifi"); Image(systemName: "waveform").fontWeight(.semibold)
+                        Image(systemName: "battery.75percent"); Text("Wed 1:08 PM").font(.system(size: 13))
+                    }
+                    .font(.system(size: 14)).padding(.horizontal, 16).frame(height: 24)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .background(scheme == .dark ? Color.black.opacity(0.35) : Color.white.opacity(0.55))
+                    VStack(alignment: .leading, spacing: 0) {
+                        HStack(spacing: 6) { Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).opacity(0); Text("Captions") }
+                            .padding(.horizontal, 6).frame(height: 22)
+                        HStack(spacing: 6) { Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).opacity(0); Text("Hold ⌥ Space to dictate").foregroundStyle(.secondary) }
+                            .padding(.horizontal, 6).frame(height: 22)
+                        Divider().padding(.vertical, 5).padding(.horizontal, 10)
+                        HStack(spacing: 6) { Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).opacity(0); Text("Quit TinyASR"); Spacer(); Text("⌘Q").foregroundStyle(.secondary) }
+                            .padding(.horizontal, 6).frame(height: 22)
+                    }
+                    .font(.system(size: 13))
+                    .padding(.vertical, 5).padding(.horizontal, 5)
+                    .frame(width: 230)
+                    .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Look.panel(scheme)))
+                    .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Look.hairline(scheme)))
+                    .shadow(color: .black.opacity(0.25), radius: 16, y: 8)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .padding(.trailing, 150).padding(.top, 4)
+                    Spacer()
+                }
             }.frame(width: 1000, height: 260)
             save(menu, scheme, "\(dir)/tinyasr-app-ui-menu-\(tag).png")
 
@@ -42,7 +65,6 @@ enum Snapshot {
     /// with sample text for a minute, so the Liquid Glass look can be seen for real.
     static func preview() {
         guard let screen = NSScreen.main?.visibleFrame else { return }
-        let s = AppState(); s.model = .ready
         func panel<V: View>(_ v: V, _ rect: NSRect) -> NSPanel {
             let p = NSPanel(contentRect: rect, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
             p.level = .statusBar; p.isOpaque = false; p.backgroundColor = .clear; p.hasShadow = false
@@ -54,8 +76,6 @@ enum Snapshot {
             panel(CaptionBar(done: "and that one of the items was damaged.", open: "I have issued a full refund").frame(width: 900, height: 80, alignment: .bottom),
                   NSRect(x: screen.midX - 450, y: screen.minY + 110, width: 900, height: 80)),
             panel(DictationPill(level: 0.6).frame(width: 200, height: 70), NSRect(x: screen.midX - 100, y: screen.minY + 24, width: 200, height: 70)),
-            panel(MenuPanel(state: s).surface(RoundedRectangle(cornerRadius: 12, style: .continuous), fallback: Look.panel(.dark)),
-                  NSRect(x: screen.maxX - 260, y: screen.maxY - 190, width: 230, height: 160)),
         ]
         DispatchQueue.main.asyncAfter(deadline: .now() + 60) { _ = keep; NSApp.terminate(nil) }
         NSApp.run()

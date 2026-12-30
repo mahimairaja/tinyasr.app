@@ -1,13 +1,26 @@
 import AppKit
 import SwiftUI
 
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
+    /// Refreshes the menu each time it opens.
+    func menuNeedsUpdate(_ m: NSMenu) {
+        captionsItem.state = state.captionsOn ? .on : .off
+        captionsItem.isEnabled = state.model == .ready
+        switch state.model {
+        case .downloading(let p): hintItem.title = "Getting ready… \(Int(p * 100))%"
+        case .failed: hintItem.title = "Couldn't download the speech model"
+        default: hintItem.title = "Hold ⌥ Space to dictate"
+        }
+    }
+
     let state = AppState()
     let store = ModelStore()
     let hotkey = Hotkey()
 
     private var item: NSStatusItem!
-    private let popover = NSPopover()
+    private let menu = NSMenu()
+    private var captionsItem: NSMenuItem!
+    private var hintItem: NSMenuItem!
     private var captionPanel: NSPanel!
     private var pillPanel: NSPanel!
 
@@ -39,14 +52,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         item.button?.image = NSImage(systemSymbolName: "waveform", accessibilityDescription: "TinyASR")
-        item.button?.target = self
-        item.button?.action = #selector(togglePopover)
-
-        popover.behavior = .transient
-        popover.contentViewController = NSHostingController(rootView: MenuPanel(
-            state: state,
-            onCaptions: { [weak self] on in on ? self?.startCaptions() : self?.stopCaptions() },
-            onQuit: { NSApp.terminate(nil) }))
+        // A plain macOS menu: Captions (checked when on), how to dictate, Quit.
+        captionsItem = NSMenuItem(title: "Captions", action: #selector(toggleCaptions), keyEquivalent: "")
+        captionsItem.target = self
+        hintItem = NSMenuItem(title: "Hold ⌥ Space to dictate", action: nil, keyEquivalent: "")
+        hintItem.isEnabled = false
+        menu.addItem(captionsItem)
+        menu.addItem(hintItem)
+        menu.addItem(.separator())
+        menu.addItem(NSMenuItem(title: "Quit TinyASR", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
+        menu.autoenablesItems = false
+        menu.delegate = self
+        item.menu = menu
 
         captionPanel = overlay(CaptionOverlay(state: state), size: NSSize(width: 980, height: 80))
         pillPanel = overlay(PillOverlay(state: state), size: NSSize(width: 200, height: 70))
@@ -68,11 +85,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         dictEngine?.kill()
     }
 
-    @objc private func togglePopover() {
-        if popover.isShown { popover.performClose(nil); return }
-        guard let b = item.button else { return }
-        popover.show(relativeTo: b.bounds, of: b, preferredEdge: .minY)
-        popover.contentViewController?.view.window?.makeKey()
+    @objc private func toggleCaptions() {
+        state.captionsOn ? stopCaptions() : startCaptions()
     }
 
     private func overlay<V: View>(_ v: V, size: NSSize) -> NSPanel {

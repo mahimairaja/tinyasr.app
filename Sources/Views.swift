@@ -33,45 +33,6 @@ struct Mark: View {
     }
 }
 
-// MARK: - Menu bar panel
-
-/// Captions on or off, how to dictate, and Quit. Nothing else.
-struct MenuPanel: View {
-    let state: AppState
-    var onCaptions: (Bool) -> Void = { _ in }
-    var onQuit: () -> Void = {}
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("Captions").font(.system(size: 13, weight: .medium))
-                Spacer()
-                Toggle("Captions", isOn: Binding(get: { state.captionsOn }, set: { onCaptions($0) }))
-                    .toggleStyle(.switch).controlSize(.small).labelsHidden()
-            }
-            .disabled(state.model != .ready)
-
-            Group {
-                if case .downloading(let p) = state.model {
-                    Text("Getting ready… \(Int(p * 100))%").monospacedDigit()
-                } else if case .failed = state.model {
-                    Text("Couldn't download the speech model. Check your connection.")
-                } else {
-                    Text("Hold ⌥ Space to dictate")
-                }
-            }
-            .font(.system(size: 12)).foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
-
-            Divider().opacity(0.6)
-
-            Button("Quit", action: onQuit).buttonStyle(.plain).font(.system(size: 13))
-        }
-        .padding(14)
-        .frame(width: 230)
-    }
-}
-
 // MARK: - Caption bar
 
 struct CaptionBar: View {
