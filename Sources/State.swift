@@ -15,6 +15,7 @@ final class AppState {
     var captionsOn = false
     var captionDone = ""
     var captionOpen = ""
+    var captionWidth: CGFloat = 900
     var dictating = false
     var level: Float = 0 // 0...1, microphone loudness for the waveform
 }

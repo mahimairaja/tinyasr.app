@@ -65,7 +65,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.delegate = self
         item.menu = menu
 
-        captionPanel = overlay(CaptionOverlay(state: state), size: NSSize(width: 980, height: 80))
+        captionPanel = overlay(CaptionOverlay(state: state), size: NSSize(width: 980, height: 100))
         pillPanel = overlay(PillOverlay(state: state), size: NSSize(width: 140, height: 60))
 
         hotkey.onDown = { [weak self] in self?.dictationDown() }
@@ -175,8 +175,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func showCaption() {
         guard let screen = NSScreen.main?.visibleFrame else { return }
-        let w = min(980, screen.width - 80)
-        captionPanel.setFrame(NSRect(x: screen.midX - w / 2, y: screen.minY + screen.height * 0.25, width: w, height: 80), display: true)
+        let w = (screen.width * 0.6).rounded()
+        state.captionWidth = w
+        captionPanel.setFrame(NSRect(x: screen.midX - w / 2, y: screen.minY + screen.height * 0.25, width: w, height: 100), display: true)
         if captionPanel.alphaValue < 1 {
             captionPanel.orderFrontRegardless()
             NSAnimationContext.runAnimationGroup { $0.duration = 0.15; captionPanel.animator().alphaValue = 1 }
@@ -346,7 +347,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 struct CaptionOverlay: View {
     let state: AppState
     var body: some View {
-        CaptionBar(done: state.captionDone, open: state.captionOpen)
+        CaptionBar(done: state.captionDone, open: state.captionOpen, width: state.captionWidth)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
     }
 }

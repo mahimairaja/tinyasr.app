@@ -48,7 +48,7 @@ enum Snapshot {
 
             let cap = ZStack(alignment: .bottom) {
                 LinearGradient(colors: [Color(red: 0.16, green: 0.22, blue: 0.30), Color(red: 0.32, green: 0.28, blue: 0.24)], startPoint: .top, endPoint: .bottom)
-                CaptionBar(done: "and that one of the items was damaged.", open: "I have issued a full refund")
+                CaptionBar(done: "I understand that your order arrived late and that one of the items was damaged.", open: "I have issued a full refund for the damaged item", width: 600)
                     .padding(.bottom, 36)
             }.frame(width: 1000, height: 260)
             save(cap, scheme, "\(dir)/tinyasr-app-ui-captions-\(tag).png")
@@ -73,8 +73,8 @@ enum Snapshot {
             return p
         }
         let keep: [NSWindow] = [
-            panel(CaptionBar(done: "and that one of the items was damaged.", open: "I have issued a full refund").frame(width: 900, height: 80, alignment: .bottom),
-                  NSRect(x: screen.midX - 450, y: screen.minY + screen.height * 0.25, width: 900, height: 80)),
+            panel(PreviewCaptions(width: (screen.width * 0.6).rounded()).frame(width: (screen.width * 0.6).rounded(), height: 100, alignment: .bottom),
+                  NSRect(x: screen.midX - (screen.width * 0.3).rounded(), y: screen.minY + screen.height * 0.25, width: (screen.width * 0.6).rounded(), height: 100)),
             panel(DictationPill(level: 0.6).frame(width: 140, height: 60), AppDelegate.pillFrame(on: NSScreen.main!)),
         ]
         DispatchQueue.main.asyncAfter(deadline: .now() + 60) { _ = keep; NSApp.terminate(nil) }
@@ -94,5 +94,32 @@ enum Snapshot {
         guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return }
         host.cacheDisplay(in: host.bounds, to: rep)
         try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
+    }
+}
+
+/// Plays a few sample sentences word by word, the way live captions arrive.
+struct PreviewCaptions: View {
+    let width: CGFloat
+    static let script = ["Thank you for calling customer support.",
+                         "I understand that your order arrived late and that one of the items was damaged.",
+                         "I am sorry about that.",
+                         "I have issued a full refund for the damaged item, and I have also added a credit to your account for the delay."]
+    @State private var done = ""
+    @State private var open = ""
+    var body: some View {
+        CaptionBar(done: done, open: open, width: width)
+            .task {
+                while !Task.isCancelled {
+                    for s in Self.script {
+                        let words = s.split(separator: " ")
+                        for i in 1...words.count {
+                            open = words[0..<i].joined(separator: " ")
+                            try? await Task.sleep(for: .milliseconds(280))
+                        }
+                        done = s; open = ""
+                        try? await Task.sleep(for: .milliseconds(700))
+                    }
+                }
+            }
     }
 }

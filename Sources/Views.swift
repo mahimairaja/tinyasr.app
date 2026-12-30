@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 // MARK: - Look
@@ -35,17 +36,51 @@ struct Mark: View {
 
 // MARK: - Caption bar
 
+/// Two lines, like film subtitles: the sentence being spoken on the bottom line, the one before it
+/// above. A long sentence wraps onto a new line instead of sliding sideways.
 struct CaptionBar: View {
     let done: String
     let open: String
+    var width: CGFloat = 900
+
+    static let font = NSFont.systemFont(ofSize: 22, weight: .medium)
+    private var inner: CGFloat { width - 48 }
+
+    /// The two lines to show.
+    var lines: (top: String, bottom: String) {
+        let o = Self.wrap(open, inner)
+        if o.count >= 2 { return (o[o.count - 2], o[o.count - 1]) }
+        return (Self.wrap(done, inner).last ?? "", o.first ?? "")
+    }
+
     var body: some View {
-        (Text(done).foregroundStyle(.white) + Text(done.isEmpty || open.isEmpty ? open : " " + open).foregroundStyle(.white.opacity(0.6)))
-            .font(.system(size: 22, weight: .medium))
-            .lineLimit(1)
-            .truncationMode(.head)
-            .padding(.horizontal, 24).padding(.vertical, 12)
-            .surface(RoundedRectangle(cornerRadius: 18, style: .continuous), tint: .black.opacity(0.55), fallback: .black.opacity(0.72))
-            .environment(\.colorScheme, .dark)
+        let l = lines
+        VStack(alignment: .leading, spacing: 4) {
+            Text(l.top.isEmpty ? " " : l.top).foregroundStyle(.white.opacity(0.7))
+            Text(l.bottom.isEmpty ? " " : l.bottom).foregroundStyle(.white)
+        }
+        .font(Font(Self.font))
+        .lineLimit(1)
+        .frame(width: inner, alignment: .leading)
+        .padding(.horizontal, 24).padding(.vertical, 14)
+        .surface(RoundedRectangle(cornerRadius: 18, style: .continuous), tint: .black.opacity(0.55), fallback: .black.opacity(0.72))
+        .environment(\.colorScheme, .dark)
+    }
+
+    /// Breaks text into lines that fit `width`, at spaces.
+    static func wrap(_ text: String, _ width: CGFloat) -> [String] {
+        let attrs: [NSAttributedString.Key: Any] = [.font: font]
+        var lines: [String] = [], line = ""
+        for word in text.split(separator: " ") {
+            let next = line.isEmpty ? String(word) : line + " " + word
+            if !line.isEmpty, (next as NSString).size(withAttributes: attrs).width > width {
+                lines.append(line); line = String(word)
+            } else {
+                line = next
+            }
+        }
+        if !line.isEmpty { lines.append(line) }
+        return lines
     }
 }
 
