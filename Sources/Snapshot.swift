@@ -77,6 +77,11 @@ enum Snapshot {
                     .frame(maxWidth: .infinity, alignment: .trailing)
             }.frame(width: 1000, height: 260)
             save(pill, scheme, "\(dir)/tinyasr-app-ui-dictation-\(tag).png")
+            let welcome = ZStack(alignment: .topTrailing) {
+                backdrop(scheme)
+                WelcomeCard(ready: true).padding(.trailing, 16).padding(.top, 12)
+            }.frame(width: 700, height: 220)
+            save(welcome, scheme, "\(dir)/tinyasr-app-ui-welcome-\(tag).png")
         }
     }
 

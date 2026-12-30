@@ -109,3 +109,33 @@ struct DictationPill: View {
         .accessibilityLabel("Listening")
     }
 }
+
+// MARK: - Welcome
+
+/// Shown at launch, and again when the app is opened while it is already running, because a menu
+/// bar app has no window and would otherwise look as if nothing happened.
+struct WelcomeCard: View {
+    let ready: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("TinyASR is running in the menu bar")
+                .font(.system(size: 14, weight: .semibold))
+            Text(ready ? "Hold ⌥ Space to dictate. Press ⌃⌥C for captions."
+                       : "It is downloading its speech model (34 MB). The menu bar shows how far along it is.")
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Text("No t. in the menu bar? It may be hidden by a full menu bar or the notch. Hold ⌘ and drag other icons out to make room.")
+                .font(.system(size: 11))
+                .foregroundStyle(.tertiary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(width: 300, alignment: .leading)
+        .padding(16)
+        .surface(RoundedRectangle(cornerRadius: 16, style: .continuous), fallback: Look.panel(.dark))
+        .environment(\.colorScheme, .dark)
+        .shadow(color: .black.opacity(0.25), radius: 14, y: 6)
+        .accessibilityElement(children: .combine)
+    }
+}

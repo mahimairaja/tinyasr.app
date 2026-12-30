@@ -17,7 +17,7 @@ final class Engine {
     struct Failure: Error, CustomStringConvertible { let description: String }
 
     func start(model: URL, vad: URL) throws {
-        guard let tool = Bundle.main.url(forResource: "tinyasr-blood", withExtension: nil) else {
+        guard let tool = Bundle.main.url(forAuxiliaryExecutable: "tinyasr-blood") else {
             throw Failure(description: "the app is missing its tinyasr-blood tool")
         }
         let p = Process()

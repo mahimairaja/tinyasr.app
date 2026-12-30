@@ -64,6 +64,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func applicationDidFinishLaunching(_ n: Notification) {
+        if ProcessInfo.processInfo.environment["TINYASR_LOG"] == nil, Install.offerMove() { return }
         state.model = store.ready ? .ready : .missing
 
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
@@ -103,7 +104,46 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // The model downloads by itself the first time; the menu bar icon shows how far along it is.
         if !store.ready { download() }
 
+        if ProcessInfo.processInfo.environment["TINYASR_LOG"] == nil { showWelcome() }
         runChecks()
+    }
+
+    /// Opening the app again while it runs (from Finder, Spotlight or a second copy) lands here.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        showWelcome()
+        return false
+    }
+
+    private var welcomePanel: NSPanel?
+    private var welcomeFade: DispatchWorkItem?
+
+    /// A card at the top right of the screen saying where the app went, for 10 seconds or until clicked.
+    func showWelcome() {
+        guard let screen = NSScreen.main else { return }
+        let card = NSHostingView(rootView: WelcomeCard(ready: store.ready))
+        let size = card.fittingSize
+        let v = screen.visibleFrame
+        let p = welcomePanel ?? overlay(EmptyView(), size: size)
+        card.frame = NSRect(origin: .zero, size: size)
+        p.contentView = card
+        p.setFrame(NSRect(x: v.maxX - 16 - size.width, y: v.maxY - 12 - size.height, width: size.width, height: size.height), display: true)
+        p.ignoresMouseEvents = false
+        welcomePanel = p
+        let click = NSClickGestureRecognizer(target: self, action: #selector(hideWelcome))
+        card.addGestureRecognizer(click)
+        p.orderFrontRegardless()
+        NSAnimationContext.runAnimationGroup { $0.duration = 0.2; p.animator().alphaValue = 1 }
+        welcomeFade?.cancel()
+        let f = DispatchWorkItem { [weak self] in self?.hideWelcome() }
+        welcomeFade = f
+        DispatchQueue.main.asyncAfter(deadline: .now() + 10, execute: f)
+    }
+
+    @objc private func hideWelcome() {
+        guard let p = welcomePanel else { return }
+        NSAnimationContext.runAnimationGroup({ $0.duration = 0.3; p.animator().alphaValue = 0 }) {
+            if p.alphaValue == 0 { p.orderOut(nil); p.ignoresMouseEvents = true }
+        }
     }
 
     func applicationWillTerminate(_ n: Notification) {

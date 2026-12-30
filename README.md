@@ -20,9 +20,10 @@ A small menu bar app. It puts captions on anything your Mac plays, and it types 
 
 ## Install
 
-1. Download `TinyASR.zip` from the [latest release](https://github.com/mahimairaja/tinyasr.app/releases/latest), unzip it and move `TinyASR.app` to Applications.
-2. The app is not signed with an Apple developer certificate, so macOS blocks it the first time. Open it once, then go to System Settings > Privacy & Security and click **Open Anyway**. Or run `xattr -dr com.apple.quarantine /Applications/TinyASR.app`.
-3. On first launch it downloads the speech model (34 MB) from [Hugging Face](https://huggingface.co/mahimairaja/tinyasr.blood). The menu bar icon shows the progress.
+1. Download `TinyASR-0.1.1.dmg` from the [latest release](https://github.com/mahimairaja/tinyasr.app/releases/latest), open it, and drag TinyASR into Applications.
+2. Open TinyASR from Applications. The app is not signed with an Apple developer certificate, so macOS says it could not verify it. Click **Done**, go to System Settings > Privacy & Security, click **Open Anyway**, then open TinyASR again and confirm.
+3. Look for the **t.** in the menu bar, at the top right. TinyASR has no window; a short note at the top right says it is running. If you cannot see the **t.**, a full menu bar or the notch may be hiding it: hold ⌘ and drag other icons out.
+4. On first launch it downloads the speech model (34 MB) from [Hugging Face](https://huggingface.co/mahimairaja/tinyasr.blood). The menu bar shows the progress.
 
 You need an Apple Silicon Mac on macOS 15 or later.
 
@@ -54,6 +55,7 @@ Nothing is recorded or saved, and the only network use is the one-time model dow
 ```sh
 TOOL=path/to/tinyasr-blood ./build.sh   # tinyasr-blood from the tinyasr.blood release
 ./check.sh                              # speaks a few sentences and checks captions and dictation hear them
+./release.sh                            # optional: the DMG and zip for a release
 open build/TinyASR.app
 ```
 

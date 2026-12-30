@@ -4,7 +4,7 @@
 #   ./build.sh && ./check.sh
 set -eu
 cd "$(dirname "$0")"
-APP="build/TinyASR.app/Contents/MacOS/TinyASR"
+APP="${APP:-build/TinyASR.app}/Contents/MacOS/TinyASR"
 [ -x "$APP" ] || { echo "build the app first: TOOL=... ./build.sh"; exit 1; }
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 say -o "$T/a.wav" --data-format=LEI16@16000 "Thank you for calling. Your refund is on its way. Have a good day."
