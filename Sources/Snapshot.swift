@@ -47,8 +47,8 @@ enum Snapshot {
             save(menu, scheme, "\(dir)/tinyasr-app-ui-menu-\(tag).png")
 
             let cap = ZStack(alignment: .bottom) {
-                LinearGradient(colors: [Color(red: 0.16, green: 0.22, blue: 0.30), Color(red: 0.32, green: 0.28, blue: 0.24)], startPoint: .top, endPoint: .bottom)
-                CaptionBar(done: "I understand that your order arrived late and that one of the items was damaged.", open: "I have issued a full refund for the damaged item", width: 600)
+                Busy(dark: scheme == .dark)
+                CaptionBar(done: "I understand that your order arrived late and that one of the items was damaged.", open: "I have issued a full refund for the damaged item", seq: 2, maxWidth: 600)
                     .padding(.bottom, 36)
             }.frame(width: 1000, height: 260)
             save(cap, scheme, "\(dir)/tinyasr-app-ui-captions-\(tag).png")
@@ -73,8 +73,8 @@ enum Snapshot {
             return p
         }
         let keep: [NSWindow] = [
-            panel(PreviewCaptions(width: (screen.width * 0.6).rounded()).frame(width: (screen.width * 0.6).rounded(), height: 100, alignment: .bottom),
-                  NSRect(x: screen.midX - (screen.width * 0.3).rounded(), y: screen.minY + screen.height * 0.25, width: (screen.width * 0.6).rounded(), height: 100)),
+            panel(PreviewCaptions(width: (screen.width * 0.6).rounded()).frame(width: (screen.width * 0.6).rounded(), height: 110, alignment: .bottom),
+                  NSRect(x: screen.midX - (screen.width * 0.3).rounded(), y: screen.minY + screen.height * 0.25, width: (screen.width * 0.6).rounded(), height: 110)),
             panel(DictationPill(level: 0.6).frame(width: 140, height: 60), AppDelegate.pillFrame(on: NSScreen.main!)),
         ]
         DispatchQueue.main.asyncAfter(deadline: .now() + 60) { _ = keep; NSApp.terminate(nil) }
@@ -106,8 +106,9 @@ struct PreviewCaptions: View {
                          "I have issued a full refund for the damaged item, and I have also added a credit to your account for the delay."]
     @State private var done = ""
     @State private var open = ""
+    @State private var seq = 0
     var body: some View {
-        CaptionBar(done: done, open: open, width: width)
+        CaptionBar(done: done, open: open, seq: seq, maxWidth: width)
             .task {
                 while !Task.isCancelled {
                     for s in Self.script {
@@ -116,10 +117,36 @@ struct PreviewCaptions: View {
                             open = words[0..<i].joined(separator: " ")
                             try? await Task.sleep(for: .milliseconds(280))
                         }
-                        done = s; open = ""
+                        done = s; open = ""; seq += 1
                         try? await Task.sleep(for: .milliseconds(700))
                     }
                 }
             }
+    }
+}
+
+/// A cluttered stand-in for a video or a web page, to check that captions read over anything.
+struct Busy: View {
+    let dark: Bool
+    var body: some View {
+        ZStack {
+            LinearGradient(colors: dark ? [Color(red: 0.12, green: 0.15, blue: 0.22), Color(red: 0.30, green: 0.18, blue: 0.22)]
+                                        : [Color(red: 0.98, green: 0.86, blue: 0.62), Color(red: 0.62, green: 0.82, blue: 0.96)],
+                           startPoint: .topLeading, endPoint: .bottomTrailing)
+            ForEach(0..<14, id: \.self) { i in
+                let x = CGFloat((i * 137) % 1000), y = CGFloat((i * 89) % 260)
+                RoundedRectangle(cornerRadius: 12).fill([Color.orange, .pink, .white, .teal, .yellow, .purple][i % 6].opacity(dark ? 0.35 : 0.7))
+                    .frame(width: 90 + CGFloat(i % 4) * 40, height: 50 + CGFloat(i % 3) * 30)
+                    .rotationEffect(.degrees(Double(i * 23)))
+                    .position(x: x, y: y)
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                ForEach(0..<9, id: \.self) { _ in
+                    Text("Quarterly results • product roadmap • customer questions • next steps for the team")
+                        .font(.system(size: 15, weight: .semibold)).foregroundStyle(dark ? .white.opacity(0.55) : .black.opacity(0.55))
+                }
+            }
+        }
+        .clipped()
     }
 }

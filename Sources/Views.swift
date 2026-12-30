@@ -36,39 +36,58 @@ struct Mark: View {
 
 // MARK: - Caption bar
 
-/// Two lines, like film subtitles: the sentence being spoken on the bottom line, the one before it
-/// above. A long sentence wraps onto a new line instead of sliding sideways.
+/// Two lines, like film subtitles, each centred. The sentence being spoken is on the bottom line at
+/// full white; the one before it sits above, smaller and dimmer. When a sentence ends it slides up
+/// and the older line fades away. A long sentence wraps onto a new line instead of sliding sideways.
+/// The box hugs the text, up to `maxWidth`.
 struct CaptionBar: View {
     let done: String
     let open: String
-    var width: CGFloat = 900
+    var seq = 0 // which sentence `open` is; `done` is the one before
+    var maxWidth: CGFloat = 900
 
-    static let font = NSFont.systemFont(ofSize: 22, weight: .medium)
-    private var inner: CGFloat { width - 48 }
+    static let now = NSFont.systemFont(ofSize: 23, weight: .medium)
+    static let before = NSFont.systemFont(ofSize: 19, weight: .regular)
+    static let padH: CGFloat = 22, padV: CGFloat = 14
 
-    /// The two lines to show.
-    var lines: (top: String, bottom: String) {
-        let o = Self.wrap(open, inner)
-        if o.count >= 2 { return (o[o.count - 2], o[o.count - 1]) }
-        return (Self.wrap(done, inner).last ?? "", o.first ?? "")
+    struct Line: Identifiable, Equatable { let id: String; let text: String; let current: Bool }
+
+    var lines: [Line] {
+        let inner = maxWidth - Self.padH * 2
+        let o = Self.wrap(open, inner, Self.now)
+        var out: [Line] = []
+        if o.count >= 2 {
+            out.append(Line(id: "\(seq).\(o.count - 2)", text: o[o.count - 2], current: false))
+            out.append(Line(id: "\(seq).\(o.count - 1)", text: o[o.count - 1], current: true))
+        } else {
+            let d = Self.wrap(done, inner, Self.now)
+            if let last = d.last { out.append(Line(id: "\(seq - 1).\(d.count - 1)", text: d.count > 1 ? "…" + last : last, current: false)) }
+            if let first = o.first { out.append(Line(id: "\(seq).0", text: first, current: true)) }
+        }
+        return out
     }
 
     var body: some View {
-        let l = lines
-        VStack(alignment: .leading, spacing: 4) {
-            Text(l.top.isEmpty ? " " : l.top).foregroundStyle(.white.opacity(0.7))
-            Text(l.bottom.isEmpty ? " " : l.bottom).foregroundStyle(.white)
+        let ls = lines
+        VStack(spacing: 4) {
+            ForEach(ls) { l in
+                Text(l.text)
+                    .font(Font(l.current ? Self.now : Self.before))
+                    .foregroundStyle(.white.opacity(l.current ? 1 : 0.6))
+                    .lineLimit(1)
+                    .frame(height: l.current ? 30 : 25)
+                    .transition(.asymmetric(insertion: .opacity.combined(with: .move(edge: .bottom)), removal: .opacity))
+            }
         }
-        .font(Font(Self.font))
-        .lineLimit(1)
-        .frame(width: inner, alignment: .leading)
-        .padding(.horizontal, 24).padding(.vertical, 14)
-        .surface(RoundedRectangle(cornerRadius: 18, style: .continuous), tint: .black.opacity(0.55), fallback: .black.opacity(0.72))
+        .fixedSize()
+        .padding(.horizontal, Self.padH).padding(.vertical, Self.padV)
+        .surface(RoundedRectangle(cornerRadius: 14, style: .continuous), tint: .black.opacity(0.75), fallback: .black.opacity(0.88))
         .environment(\.colorScheme, .dark)
+        .animation(.easeOut(duration: 0.22), value: ls)
     }
 
     /// Breaks text into lines that fit `width`, at spaces.
-    static func wrap(_ text: String, _ width: CGFloat) -> [String] {
+    static func wrap(_ text: String, _ width: CGFloat, _ font: NSFont) -> [String] {
         let attrs: [NSAttributedString.Key: Any] = [.font: font]
         var lines: [String] = [], line = ""
         for word in text.split(separator: " ") {

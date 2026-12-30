@@ -65,7 +65,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.delegate = self
         item.menu = menu
 
-        captionPanel = overlay(CaptionOverlay(state: state), size: NSSize(width: 980, height: 100))
+        captionPanel = overlay(CaptionOverlay(state: state), size: NSSize(width: 980, height: 110))
         pillPanel = overlay(PillOverlay(state: state), size: NSSize(width: 140, height: 60))
 
         hotkey.onDown = { [weak self] in self?.dictationDown() }
@@ -134,7 +134,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 if !p.isEmpty { self.state.captionOpen = p; self.showCaption() }
             case .commit(let c):
                 self.note("cap C \(c)")
-                self.state.captionDone = c; self.state.captionOpen = ""; self.showCaption()
+                self.state.captionDone = c; self.state.captionOpen = ""; self.state.captionSeq += 1; self.showCaption()
             }
         }
         e.onExit = { [weak self] why in
@@ -177,7 +177,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard let screen = NSScreen.main?.visibleFrame else { return }
         let w = (screen.width * 0.6).rounded()
         state.captionWidth = w
-        captionPanel.setFrame(NSRect(x: screen.midX - w / 2, y: screen.minY + screen.height * 0.25, width: w, height: 100), display: true)
+        captionPanel.setFrame(NSRect(x: screen.midX - w / 2, y: screen.minY + screen.height * 0.25, width: w, height: 110), display: true)
         if captionPanel.alphaValue < 1 {
             captionPanel.orderFrontRegardless()
             NSAnimationContext.runAnimationGroup { $0.duration = 0.15; captionPanel.animator().alphaValue = 1 }
@@ -190,7 +190,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         }
         fade = f
-        DispatchQueue.main.asyncAfter(deadline: .now() + 5, execute: f)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4, execute: f)
     }
 
     private var wavTimer: DispatchSourceTimer?
@@ -347,7 +347,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 struct CaptionOverlay: View {
     let state: AppState
     var body: some View {
-        CaptionBar(done: state.captionDone, open: state.captionOpen, width: state.captionWidth)
+        CaptionBar(done: state.captionDone, open: state.captionOpen, seq: state.captionSeq, maxWidth: state.captionWidth)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
     }
 }
